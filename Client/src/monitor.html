@@ -58,8 +58,11 @@
         </div>
         <div class="chips">
           <button class="outline sm" (click)="act('member')">
-            {{ person.suspended ? 'Reactivate' : 'Suspend' }}</button
-          ><button class="outline sm" (click)="act('reset')">Send password reset</button
+            {{ person.suspended ? 'Reactivate' : 'Suspend' }}</button><button
+            class="outline sm"
+            (click)="act('reset')"
+          >
+            Send password reset</button
           ><button class="outline sm" (click)="act('revoke')">Revoke all sessions</button>
         </div>
       </div>
@@ -75,8 +78,8 @@
           <h3>Registered {{ person.created | date }}</h3>
           @if (person.profile) {
             <div class="chips">
-              <b>{{ name(person.profile.industryId) }}</b
-              >{{ name(person.profile.professionId) }} · {{ name(person.profile.currentRoleId) }}
+              <b>{{ name(person.profile.industryId) }}</b>{{ name(person.profile.professionId) }} ·
+              {{ name(person.profile.currentRoleId) }}
             </div>
             <p>
               {{ person.profile.years }} years · {{ person.profile.education }} ·
@@ -320,8 +323,7 @@
     @for (k of keys(obj); track k) {
       @if (!json.stringify(obj[k])?.startsWith('[')) {
         <div>
-          <small>{{ label(k) }}</small
-          ><b>{{ obj[k] ?? '—' }}</b>
+          <small>{{ label(k) }}</small><b>{{ obj[k] ?? '—' }}</b>
         </div>
       }
     }
@@ -332,8 +334,7 @@
     <h3>Study history</h3>
     @for (t of person.sessions; track t.id) {
       <div class="line">
-        <b>{{ t.mode }}</b
-        >{{ t.created | date }} · {{ t.seconds }}s
+        <b>{{ t.mode }}</b>{{ t.created | date }} · {{ t.seconds }}s
         <span class="end">{{ t.submitted ? t.accuracy + '% · ' + t.readiness + '/100' : 'Pending' }}</span>
       </div>
     }
@@ -349,9 +350,13 @@
       <p>No completed assessments in this selection. Unassessed learners are excluded from averages.</p>
     } @else {
       <div class="callout">
-        Across {{ a.assessments }} assessments from {{ a.assessed }} learners,
-        {{ a.skillData[0]?.name }} has the lowest latest score at {{ a.skillData[0]?.average }}%. Focus the
-        next review on this skill.
+        {{ a.assessments }} assessments · {{ a.assessed }} assessed learners.
+        @if (a.skillData.length) {
+          Review {{ a.skillData[0].name }} first ({{ a.skillData[0].average }}%).
+          @if (a.skillData.length > 1) {
+            The strongest skill is {{ a.skillData.at(-1).name }} ({{ a.skillData.at(-1).average }}%).
+          }
+        }
       </div>
       <button class="soft" (click)="ask()">Request AI insights</button>
       @if (insight) {
@@ -390,8 +395,7 @@
           }
         </svg>
         <div class="between">
-          <small>{{ recent[0]?.day | date }}</small
-          ><small>{{ recent.at(-1)?.day | date }}</small>
+          <small>{{ recent[0]?.day | date }}</small><small>{{ recent.at(-1)?.day | date }}</small>
         </div>
         <h3>Activity by study date</h3>
         <div class="heat">
@@ -424,6 +428,10 @@
     <div class="grid halves">
       <div class="card">
         <h3>Skills and retention</h3>
+        <small
+          >Retention measures how often an initially correct answer stayed correct on the last repeat. Time
+          per answer uses elapsed assessment time.</small
+        >
         @if (a.skillData.length >= 3) {
           <svg class="miniRadar" viewBox="0 0 200 200">
             @for (r of [0.25, 0.5, 0.75, 1]; track r) {
@@ -439,14 +447,20 @@
         }
         @for (s of a.skillData; track s.name) {
           <div class="line">
-            <b>{{ s.name }}</b
-            ><small
+            <b>{{ s.name }}</b><small
               >{{ s.learners }} learners · {{ s.change == null ? 'No retest' : s.change + ' pts' }}</small
             ><b class="end">{{ s.average }}%</b>
           </div>
         }
       </div>
       <div class="card">
+        <h3>Topics by question format</h3>
+        @for (t of a.topics; track $index) {
+          <div class="line">
+            {{ t.skill }} · {{ t.format }}<small>{{ t.count }} answers</small
+            ><b class="end">{{ t.mean }}%</b>
+          </div>
+        }
         <h3>Difficulty and missed questions</h3>
         @for (x of a.difficulty; track x.label) {
           <div class="line">

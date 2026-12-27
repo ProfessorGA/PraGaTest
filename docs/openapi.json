@@ -1,19 +1,19 @@
 {
   "openapi": "3.1.1",
   "info": {
-    "title": "CareerForge | v1",
+    "title": "PraGaTest | v1",
     "version": "1.0.0"
   },
   "servers": [
     {
-      "url": "http://localhost:5186/"
+      "url": "http://localhost:5190/"
     }
   ],
   "paths": {
-    "/api/auth/status": {
+    "/health": {
       "get": {
         "tags": [
-          "CareerForge"
+          "PraGaTest"
         ],
         "responses": {
           "200": {
@@ -21,7 +21,38 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AnonymousTypeOfbooleanAndbooleanAndboolean"
+                  "$ref": "#/components/schemas/AnonymousTypeOfstringAndstring"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ready": {
+      "get": {
+        "tags": [
+          "PraGaTest"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/auth/status": {
+      "get": {
+        "tags": [
+          "PraGaTest"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnonymousTypeOfbooleanAndbooleanAndbooleanAndboolean"
                 }
               }
             }
@@ -32,7 +63,7 @@
     "/api/auth/demo/{index}": {
       "post": {
         "tags": [
-          "CareerForge"
+          "PraGaTest"
         ],
         "parameters": [
           {
@@ -56,7 +87,7 @@
     "/api/auth/{action}": {
       "post": {
         "tags": [
-          "CareerForge"
+          "PraGaTest"
         ],
         "parameters": [
           {
@@ -88,7 +119,7 @@
     "/api/profile": {
       "post": {
         "tags": [
-          "CareerForge"
+          "PraGaTest"
         ],
         "requestBody": {
           "content": {
@@ -110,7 +141,7 @@
     "/api/account": {
       "post": {
         "tags": [
-          "CareerForge"
+          "PraGaTest"
         ],
         "requestBody": {
           "content": {
@@ -132,7 +163,7 @@
     "/api/resume": {
       "post": {
         "tags": [
-          "CareerForge"
+          "PraGaTest"
         ],
         "responses": {
           "200": {
@@ -144,7 +175,7 @@
     "/api/state": {
       "get": {
         "tags": [
-          "CareerForge"
+          "PraGaTest"
         ],
         "responses": {
           "200": {
@@ -156,7 +187,7 @@
     "/api/start": {
       "post": {
         "tags": [
-          "CareerForge"
+          "PraGaTest"
         ],
         "requestBody": {
           "content": {
@@ -185,7 +216,7 @@
     "/api/session/{key}": {
       "get": {
         "tags": [
-          "CareerForge"
+          "PraGaTest"
         ],
         "parameters": [
           {
@@ -214,7 +245,7 @@
     "/api/answer": {
       "post": {
         "tags": [
-          "CareerForge"
+          "PraGaTest"
         ],
         "requestBody": {
           "content": {
@@ -236,7 +267,7 @@
     "/api/finish/{key}": {
       "post": {
         "tags": [
-          "CareerForge"
+          "PraGaTest"
         ],
         "parameters": [
           {
@@ -260,7 +291,7 @@
     "/api/lesson/{key}": {
       "post": {
         "tags": [
-          "CareerForge"
+          "PraGaTest"
         ],
         "parameters": [
           {
@@ -299,7 +330,7 @@
     "/api/complete/{key}": {
       "post": {
         "tags": [
-          "CareerForge"
+          "PraGaTest"
         ],
         "parameters": [
           {
@@ -323,7 +354,7 @@
     "/api/renew": {
       "post": {
         "tags": [
-          "CareerForge"
+          "PraGaTest"
         ],
         "responses": {
           "200": {
@@ -335,7 +366,7 @@
     "/api/refresh": {
       "post": {
         "tags": [
-          "CareerForge"
+          "PraGaTest"
         ],
         "responses": {
           "200": {
@@ -347,7 +378,7 @@
     "/api/pin/{key}": {
       "post": {
         "tags": [
-          "CareerForge"
+          "PraGaTest"
         ],
         "parameters": [
           {
@@ -371,7 +402,7 @@
     "/api/read": {
       "post": {
         "tags": [
-          "CareerForge"
+          "PraGaTest"
         ],
         "responses": {
           "200": {
@@ -383,7 +414,7 @@
     "/api/report": {
       "post": {
         "tags": [
-          "CareerForge"
+          "PraGaTest"
         ],
         "requestBody": {
           "content": {
@@ -405,7 +436,7 @@
     "/api/board": {
       "get": {
         "tags": [
-          "CareerForge"
+          "PraGaTest"
         ],
         "parameters": [
           {
@@ -423,6 +454,47 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "industry",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "profession",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 1
+            }
           }
         ],
         "responses": {
@@ -437,10 +509,76 @@
         }
       }
     },
+    "/api/devices": {
+      "get": {
+        "tags": [
+          "PraGaTest"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AnonymousTypeOfGuidAndstringAndstringAndDateTimeAndDateTimeAndDateTimeAndDateTimeAndboolean"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/devices/revoke": {
+      "post": {
+        "tags": [
+          "PraGaTest"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Revocation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/draft": {
+      "post": {
+        "tags": [
+          "PraGaTest"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Draft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/admin": {
       "get": {
         "tags": [
-          "CareerForge"
+          "PraGaTest"
         ],
         "parameters": [
           {
@@ -474,7 +612,7 @@
     "/api/admin/{action}": {
       "post": {
         "tags": [
-          "CareerForge"
+          "PraGaTest"
         ],
         "parameters": [
           {
@@ -502,18 +640,226 @@
           }
         }
       }
+    },
+    "/api/admin/monitor": {
+      "get": {
+        "tags": [
+          "Monitoring"
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "industry",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 0
+            }
+          },
+          {
+            "name": "profession",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 0
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 0
+            }
+          },
+          {
+            "name": "skill",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/person/{id}": {
+      "get": {
+        "tags": [
+          "Monitoring"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/person/{id}/revoke": {
+      "post": {
+        "tags": [
+          "PraGaTest"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Revocation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/person/{id}/reset": {
+      "post": {
+        "tags": [
+          "PraGaTest"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/export": {
+      "post": {
+        "tags": [
+          "PraGaTest"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Message"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/insight": {
+      "post": {
+        "tags": [
+          "PraGaTest"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Query"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
-      "AnonymousTypeOfbooleanAndbooleanAndboolean": {
+      "AnonymousTypeOfbooleanAndbooleanAndbooleanAndboolean": {
         "required": [
+          "mail",
           "signedIn",
           "admin",
           "demo"
         ],
         "type": "object",
         "properties": {
+          "mail": {
+            "type": "boolean"
+          },
           "signedIn": {
             "type": "boolean"
           },
@@ -521,6 +867,59 @@
             "type": "boolean"
           },
           "demo": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AnonymousTypeOfGuidAndstringAndstringAndDateTimeAndDateTimeAndDateTimeAndDateTimeAndboolean": {
+        "required": [
+          "reference",
+          "device",
+          "address",
+          "created",
+          "lastActive",
+          "expires",
+          "revoked",
+          "current"
+        ],
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "device": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "address": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "created": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastActive": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revoked": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "current": {
             "type": "boolean"
           }
         }
@@ -659,6 +1058,27 @@
           },
           "sandbox": {
             "type": "boolean"
+          }
+        }
+      },
+      "AnonymousTypeOfstringAndstring": {
+        "required": [
+          "status",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -932,6 +1352,58 @@
           "remember": {
             "type": "boolean",
             "default": false
+          },
+          "fullName": {
+            "type": "string",
+            "default": ""
+          },
+          "confirm": {
+            "type": "string",
+            "default": ""
+          },
+          "accept": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "Draft": {
+        "required": [
+          "step",
+          "profile",
+          "goal",
+          "skills",
+          "industry"
+        ],
+        "type": "object",
+        "properties": {
+          "step": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/Bio"
+          },
+          "goal": {
+            "$ref": "#/components/schemas/Goal"
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClaimSkill"
+            }
+          },
+          "industry": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -1155,6 +1627,80 @@
         }
       },
       "JsonElement": { },
+      "Message": {
+        "required": [
+          "title",
+          "route"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "route": {
+            "type": "string"
+          }
+        }
+      },
+      "Query": {
+        "required": [
+          "from",
+          "until"
+        ],
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "industry": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
+          },
+          "profession": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
+          },
+          "role": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
+          },
+          "skill": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
+          },
+          "person": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "Requirement": {
         "type": "object",
         "properties": {
@@ -1208,9 +1754,44 @@
           }
         }
       },
+      "Revocation": {
+        "required": [
+          "reference"
+        ],
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "all": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
       "Rules": {
         "type": "object",
         "properties": {
+          "idleMinutes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "tokensPerDay": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
           "daily": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
@@ -1425,7 +2006,10 @@
   },
   "tags": [
     {
-      "name": "CareerForge"
+      "name": "PraGaTest"
+    },
+    {
+      "name": "Monitoring"
     }
   ]
 }

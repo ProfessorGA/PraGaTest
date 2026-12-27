@@ -243,6 +243,15 @@ export class Monitor {
         ['Period', this.person ? 'All time' : this.range],
         ...(this.person ? [] : this.rows(this.data.totals).map((x) => [x.key, x.value])),
         ...this.rows(this.a).map((x) => [x.key, x.value]),
+        ...(this.person
+          ? this.person.ledger.map((l: any) => [l.type + ' ' + l.source, l.amount + ' XP'])
+          : Object.entries(this.filter)
+              .filter(([k, v]) => v)
+              .map(([k, v]) => [this.label(k), this.name(Number(v))])),
+        ...(this.a.topics || []).map((t: any) => [
+          t.skill + ' / ' + t.format,
+          t.mean + '% (' + t.count + ' answers)',
+        ]),
         ...this.a.skillData.map((s: any) => [s.name, s.average + '% · ' + s.assessed + ' scores']),
         ...this.a.trend.map((s: any) => [s.day.slice(0, 10), s.score + '/100 · ' + s.count + ' sessions']),
       ];

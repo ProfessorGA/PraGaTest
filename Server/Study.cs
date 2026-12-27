@@ -77,31 +77,31 @@ public class Study(Db db, Mentor ai)
         var bio = await db.Profiles.SingleAsync(x => x.MemberId == g.MemberId);
         var suggestions = !old && bio.Consent && !demo ? await ai.Design(g, bio, ranked) : null;
         for (int d = 1; d <= 30; d++)
-        for (int i = 0; i < rules.Tasks; i++)
-        {
-            var a = old ? plan.Where(a => a.Day == d).ElementAtOrDefault(i) : null;
-            if (a?.Done != null || old && (a == null || d <= Math.Min(30, (DateTime.UtcNow - plan[0].Created).Days + 1)))
-                continue;
-            var k = (d * 3 + i * 2 - 3) % ranked.Count;
-            var focus = (i < 2 && d % 3 != 0) ? ranked[(d + i - 1) % Math.Min(3, ranked.Count)] : ranked[k];
-            if (sample && d == 1 && skills.Count >= 6)
-                focus = skills[new[] { 2, 3, 4, 0 }[i]];
-            var idea = suggestions?.FirstOrDefault(x => x.Day == d);
-            if (idea != null && i == 0)
-                focus = ranked.First(x => x.Id == idea.SkillId);
-            var title = idea != null && i == 0 ? idea.Title : sample && d == 1 ? specials[i] : focus.Name + " · " + actions[(d + i - 1) % actions.Length];
-            if (a == null)
+            for (int i = 0; i < rules.Tasks; i++)
             {
-                a = new Activity { GoalId = g.Id, Day = d, Cycle = cycle, Kind = types[i], Minutes = Math.Max(1, g.Minutes / rules.Tasks + (i < g.Minutes % rules.Tasks ? 1 : 0)) };
-                if (demo && d == 1 && i == 0 && cycle == 1)
-                    a.Done = DateTime.UtcNow;
-                db.Add(a);
-                plan.Add(a);
+                var a = old ? plan.Where(a => a.Day == d).ElementAtOrDefault(i) : null;
+                if (a?.Done != null || old && (a == null || d <= Math.Min(30, (DateTime.UtcNow - plan[0].Created).Days + 1)))
+                    continue;
+                var k = (d * 3 + i * 2 - 3) % ranked.Count;
+                var focus = (i < 2 && d % 3 != 0) ? ranked[(d + i - 1) % Math.Min(3, ranked.Count)] : ranked[k];
+                if (sample && d == 1 && skills.Count >= 6)
+                    focus = skills[new[] { 2, 3, 4, 0 }[i]];
+                var idea = suggestions?.FirstOrDefault(x => x.Day == d);
+                if (idea != null && i == 0)
+                    focus = ranked.First(x => x.Id == idea.SkillId);
+                var title = idea != null && i == 0 ? idea.Title : sample && d == 1 ? specials[i] : focus.Name + " · " + actions[(d + i - 1) % actions.Length];
+                if (a == null)
+                {
+                    a = new Activity { GoalId = g.Id, Day = d, Cycle = cycle, Kind = types[i], Minutes = Math.Max(1, g.Minutes / rules.Tasks + (i < g.Minutes % rules.Tasks ? 1 : 0)) };
+                    if (demo && d == 1 && i == 0 && cycle == 1)
+                        a.Done = DateTime.UtcNow;
+                    db.Add(a);
+                    plan.Add(a);
+                }
+                a.Title = title;
+                a.SkillId = focus.Id;
+                a.Outcome = idea != null && i == 0 ? idea.Outcome : "Apply " + focus.Name + " to a work scenario and explain your decision.";
             }
-            a.Title = title;
-            a.SkillId = focus.Id;
-            a.Outcome = idea != null && i == 0 ? idea.Outcome : "Apply " + focus.Name + " to a work scenario and explain your decision.";
-        }
         await db.SaveChangesAsync();
         return plan;
     }
@@ -252,7 +252,7 @@ public class Study(Db db, Mentor ai)
             if (item == null || format != "Coding" && format != "Practical" && item.Source != "Concept · " + input.Topic && seen.Take(25).Any(s => s.ItemId == item.Id))
             {
                 var basis = bank.Where(q => q.SkillId == key && q.Format == "Single choice" && q.OwnerId == null).OrderByDescending(q => q.Source == "Concept · " + input.Topic).ThenBy(_ => Random.Shared.Next()).FirstOrDefault();
-                Check(basis!=null||await db.Users.AnyAsync(x=>x.Id==id&&x.Demo),"No reviewed material for this topic. Enable the AI provider or choose another topic.");
+                Check(basis != null || await db.Users.AnyAsync(x => x.Id == id && x.Demo), "No reviewed material for this topic. Enable the AI provider or choose another topic.");
                 var serial = i + seen.Count;
                 do
                 {
@@ -371,17 +371,26 @@ public class Study(Db db, Mentor ai)
         var priorIds = await db.Answers.Where(x => x.Attempt!.MemberId == id && x.Attempt.Submitted >= today.AddDays(-6)).Select(x => x.ItemId).ToListAsync();
         var history = await db.Sessions.Where(x => x.MemberId == id && x.Submitted != null).OrderByDescending(x => x.Submitted).ToListAsync();
         int xp = 0;
+        var available = Math.Max(0, rules.XpCap - history.Where(x => x.Submitted >= today).Sum(x => x.Xp));
+        void Credit(string type, string reference, int amount)
+        {
+            var applied = Math.Min(amount, available - xp);
+            if (applied <= 0)
+                return;
+            xp += applied;
+            db.Add(new Points { MemberId = id, Amount = applied, Source = $"assessment-{key}-{reference}", Type = type, Created = DateTime.UtcNow });
+        }
         foreach (var (r, score, feedback) in evaluated)
         {
             r.Feedback = feedback;
             r.Score = score;
             if (!priorIds.Contains(r.ItemId) && score >= 70)
-                xp += r.Question.Difficulty switch
+                Credit(r.Question.Format is "Practical" or "Coding" ? "Practical task" : "Correct answer", "answer-" + r.Id, r.Question.Difficulty switch
                 {
                     "Beginner" => 5,
                     "Advanced" => 15,
                     _ => 10
-                };
+                });
         }
         foreach (var group in answers.GroupBy(x => x.Question.SkillId))
         {
@@ -390,7 +399,9 @@ public class Study(Db db, Mentor ai)
             int current = old == null ? result : (old.Value * .65 + result * .35).Round();
             db.Add(new Evidence { AttemptId = key, SkillId = group.Key, Score = current, Previous = old ?? 0 });
             if (old is not null && current > old && xp > 0 && a.Period == null)
-                xp += 3;
+                Credit("Skill improvement", "improve-" + group.Key, 3);
+            if (current >= 90 && old is < 90 && xp > 0)
+                Credit("Skill mastery", "mastery-" + group.Key, 5);
         }
         var recent = await db.Answers.Where(x => x.Attempt!.GoalId == g.Id && x.Attempt.Submitted != null).Include(x => x.Question).OrderByDescending(x => x.Attempt!.Submitted).ThenByDescending(x => x.Id).Take(60).ToListAsync();
         var all = answers.Concat(recent).ToArray();
@@ -402,9 +413,21 @@ public class Study(Db db, Mentor ai)
         a.Accuracy = Scoring.Avg(answers.Select(x => x.Score));
         a.Practical = Part(1, q => q.Format is "Practical" or "Coding");
         if (xp > 0)
-            xp += a.Period?.StartsWith('W') == true ? 50 : a.Period?.StartsWith('D') == true ? 20 : 0;
-        a.Xp = Math.Clamp(xp, 0, Math.Max(0, rules.XpCap - history.Where(x => x.Submitted >= today).Sum(x => x.Xp)));
-        if(a.Xp>0)db.Add(new Points{MemberId=id,Amount=a.Xp,Source="assessment-"+key,Type=a.Mode});
+        {
+            if (a.Period?.StartsWith('W') == true)
+                Credit("Weekly assessment", "weekly", 50);
+            if (a.Period?.StartsWith('D') == true)
+                Credit("Daily challenge", "daily", 20);
+            if (!history.Any(x => x.Submitted >= today && x.Xp > 0))
+            {
+                var days = Scoring.Streak(history.Where(x => x.Xp > 0).Append(a).Select(x => x.Submitted!.Value));
+                if (days > 1)
+                    Credit("Consistent learning", "streak", 2);
+            }
+            if ((history.Count(x => x.Xp > 0) + 1) % 10 == 0)
+                Credit("Learning milestone", "milestone", 5);
+        }
+        a.Xp = xp;
         if (a.ActivityId != null)
             await db.Roadmap.Where(x => x.Id == a.ActivityId && x.GoalId == g.Id).ExecuteUpdateAsync(b => b.SetProperty(x => x.Done, a.Submitted));
         await db.SaveChangesAsync();

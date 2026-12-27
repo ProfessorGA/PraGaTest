@@ -94,6 +94,14 @@ test('verified learners, monitoring, device revocation and private ranking', asy
       200,
     );
     expect(JSON.parse((await get(b, 'state')).draft).step).toBe(3);
+    expect(
+      (
+        await post(a, 'profile', {
+          ...setup,
+          profile: { ...profile, picture: 'data:image/png;base64,AA==' },
+        })
+      ).status(),
+    ).toBe(400);
     expect((await post(a, 'profile', setup)).status()).toBe(200);
     expect((await row()).readiness).toBeNull();
     const first = await client.newPage(),

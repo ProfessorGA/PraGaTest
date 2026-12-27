@@ -12,17 +12,45 @@ using static Forge.Access;
 
 namespace Forge;
 
-public record Credentials(string Email, string Password = "", string Token = "", bool Remember = false,string FullName="",string Confirm="",bool Accept=false);
+public record Credentials(string Email, string Password = "", string Token = "", bool Remember = false, string FullName = "", string Confirm = "", bool Accept = false);
 public record Setup(Bio Profile, Goal Goal, ClaimSkill[] Skills);
 public static class Accounts
 {
     public static bool IsDemo(this IConfiguration c, IWebHostEnvironment e) => e.IsDevelopment() && c.GetValue<bool>("DEMO_MODE");
+    static bool MailReady(IConfiguration config, IWebHostEnvironment env) =>
+        env.IsDevelopment() && config.GetValue<bool>("LocalMail") ||
+        !string.IsNullOrWhiteSpace(config["PublicUrl"]) && !string.IsNullOrWhiteSpace(config["Smtp:From"]) &&
+        (!string.IsNullOrWhiteSpace(config["Mail:ApiKey"]) || !string.IsNullOrWhiteSpace(config["Smtp:Host"]));
+    static bool ValidAvatar(string value)
+    {
+        if (string.IsNullOrEmpty(value))
+            return true;
+        if (value.Length > 500000)
+            return false;
+        var parts = value.Split(',', 2);
+        if (parts.Length != 2)
+            return false;
+        byte[] image;
+        try
+        {
+            image = Convert.FromBase64String(parts[1]);
+        }
+        catch (FormatException) { return false; }
+        return image.Length >= 16 && parts[0] switch
+        {
+            "data:image/png;base64" => image.AsSpan(0, 8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }),
+            "data:image/jpeg;base64" => image[0] == 255 && image[1] == 216 && image[2] == 255,
+            "data:image/webp;base64" => image.AsSpan(0, 4).SequenceEqual("RIFF"u8) && image.AsSpan(8, 4).SequenceEqual("WEBP"u8),
+            _ => false
+        };
+    }
     static void Ensure(IdentityResult result)
     {
         Check(result.Succeeded, string.Join(" ", result.Errors.Select(x => x.Description)));
     }
     public static async Task<IResult> Send(Member? member, bool reset, UserManager<Member> users, IConfiguration config, IWebHostEnvironment env)
     {
+        Check(MailReady(config, env), "Email delivery is unavailable. Contact the administrator.");
         var message = reset ? "If an account exists, a reset link is on its way." : "Check your email to verify your account.";
         if (member == null || member.Demo)
             return Results.Ok(new
@@ -38,16 +66,26 @@ public static class Accounts
                 route
             });
         var url = config["PublicUrl"]?.TrimEnd('/') + "/#/" + route;
-        var subject=reset?"Reset your PraGa Test password":"Verify your PraGa Test email";
-        var body="Open this private link to continue: "+url;
-        if(!string.IsNullOrWhiteSpace(config["Mail:ApiKey"])){
-            using var http=new HttpClient{Timeout=TimeSpan.FromSeconds(12)};
-            http.DefaultRequestHeaders.Authorization=new("Bearer",config["Mail:ApiKey"]);
-            var sent=await http.PostAsJsonAsync("https://api.resend.com/emails",new{from=config["Smtp:From"],to=new[]{member.Email},subject,text=body});
-            Check(sent.IsSuccessStatusCode,"Email delivery failed. Retry later or contact support.");
-            return Results.Ok(new{message});
+        var subject = reset ? "Reset your PraGa Test password" : "Verify your PraGa Test email";
+        var body = "Open this private link to continue: " + url;
+        if (!string.IsNullOrWhiteSpace(config["Mail:ApiKey"]))
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
+            http.DefaultRequestHeaders.Authorization = new("Bearer", config["Mail:ApiKey"]);
+            var sent = await http.PostAsJsonAsync("https://api.resend.com/emails", new
+            {
+                from = config["Smtp:From"],
+                to = new[] { member.Email },
+                subject,
+                text = body
+            });
+            Check(sent.IsSuccessStatusCode, "Email delivery failed. Retry later or contact support.");
+            return Results.Ok(new
+            {
+                message
+            });
         }
-        Check(!string.IsNullOrWhiteSpace(config["Smtp:Host"]),"Email delivery is not configured. Contact the administrator.");
+        Check(!string.IsNullOrWhiteSpace(config["Smtp:Host"]), "Email delivery is not configured. Contact the administrator.");
         using var smtp = new SmtpClient(config["Smtp:Host"], config.GetValue("Smtp:Port", 587))
         {
             Credentials = new NetworkCredential(config["Smtp:User"], config["Smtp:Password"]),
@@ -61,33 +99,34 @@ public static class Accounts
     }
     public static void AuthenticationRoutes(this RouteGroupBuilder a)
     {
-        a.MapGet("/status", (ClaimsPrincipal user, IConfiguration c, IWebHostEnvironment e) => new { mail=e.IsDevelopment()&&c.GetValue<bool>("LocalMail")||!string.IsNullOrWhiteSpace(c["Smtp:Host"])||!string.IsNullOrWhiteSpace(c["Mail:ApiKey"]),signedIn = user.Identity?.IsAuthenticated == true, admin = user.IsInRole("Admin"), demo = c.IsDemo(e) });
-        a.MapPost("/demo/{index:int}", async (int index, Db db, UserManager<Member> um, SignInManager<Member> sm, IConfiguration c, IWebHostEnvironment e,HttpContext ctx) =>
+        a.MapGet("/status", (ClaimsPrincipal user, IConfiguration c, IWebHostEnvironment e) => new { mail = MailReady(c, e), signedIn = user.Identity?.IsAuthenticated == true, admin = user.IsInRole("Admin"), demo = c.IsDemo(e) });
+        a.MapPost("/demo/{index:int}", async (int index, Db db, UserManager<Member> um, SignInManager<Member> sm, IConfiguration c, IWebHostEnvironment e, HttpContext ctx) =>
         {
             if (!c.IsDemo(e) || index < 0 || index >= Seed.People.Length)
                 return Results.NotFound();
             var member = await Seed.Sample(db, um, index);
-            await Sessions.Open(member,true,sm,db,ctx);
+            await Sessions.Open(member, true, sm, db, ctx);
             return Results.Ok();
         });
-        a.MapPost("/{action}", async (string action, Credentials input, UserManager<Member> users, SignInManager<Member> sign, IConfiguration cfg, IWebHostEnvironment env,Db db,HttpContext ctx,Presence presence) =>
+        a.MapPost("/{action}", async (string action, Credentials input, UserManager<Member> users, SignInManager<Member> sign, IConfiguration cfg, IWebHostEnvironment env, Db db, HttpContext ctx, Presence presence) =>
         {
             if (action == "logout")
             {
-                if(ctx.User.Identity?.IsAuthenticated==true)await Sessions.Close(db,ctx.User.Uid(),Sessions.Ref(ctx.User),presence);
+                if (ctx.User.Identity?.IsAuthenticated == true)
+                    await Sessions.Close(db, ctx.User.Uid(), Sessions.Ref(ctx.User), presence);
                 await sign.SignOutAsync();
                 return Results.Ok();
             }
-            var email = input.Email.Trim();
+            var email = input.Email?.Trim() ?? "";
             Check(email.Length <= 200 && MailAddress.TryCreate(email, out var address) && address.Address == email, "Enter a valid email address.");
-            Check(input.Password.Length <= 200, "Password too long.");
+            Check(input.Password is { Length: <= 200 }, "Password too long.");
             var m = await users.FindByEmailAsync(email);
             if (action == "register")
             {
                 Check(m == null, "That email is registered. Sign in or request a new verification link.");
-                Check(input.Accept&&input.FullName.Trim().Length is >=2 and <=90&&input.Confirm==input.Password,"Enter your full name, confirm the password and accept the terms.");
-                Check(env.IsDevelopment()&&cfg.GetValue<bool>("LocalMail")||!string.IsNullOrWhiteSpace(cfg["Mail:ApiKey"])||!string.IsNullOrWhiteSpace(cfg["Smtp:Host"]),"Email delivery is not configured yet. Registration is unavailable.");
-                m = new Member { Email = email, UserName = email,FullName=input.FullName.Trim(),AcceptedAt=DateTime.UtcNow };
+                Check(input.Accept && input.FullName?.Trim().Length is >= 2 and <= 90 && input.Confirm == input.Password, "Enter your full name, confirm the password and accept the terms.");
+                Check(MailReady(cfg, env), "Email delivery is not configured yet. Registration is unavailable.");
+                m = new Member { Email = email, UserName = email, FullName = input.FullName!.Trim(), AcceptedAt = DateTime.UtcNow };
                 Ensure(await users.CreateAsync(m, input.Password));
                 return await Send(m, false, users, cfg, env);
             }
@@ -100,12 +139,18 @@ public static class Accounts
                     Ensure(await users.ConfirmEmailAsync(m!, input.Token));
                     break;
                 case "reset":
-                    Ensure(await users.ResetPasswordAsync(m!, input.Token, input.Password));await Sessions.Close(db,m!.Id,null,presence);
+                    Ensure(await users.ResetPasswordAsync(m!, input.Token, input.Password));
+                    await Sessions.Close(db, m!.Id, null, presence);
                     break;
                 case "login":
-                    var result = await sign.CheckPasswordSignInAsync(m!,input.Password,true);
-                    if(result.Succeeded)await Sessions.Open(m!,input.Remember,sign,db,ctx);
-                    else {db.Add(new Visit{MemberId=m!.Id,Event="Failed login",Address=Sessions.Mask(ctx)});await db.SaveChangesAsync();}
+                    var result = await sign.CheckPasswordSignInAsync(m!, input.Password, true);
+                    if (result.Succeeded)
+                        await Sessions.Open(m!, input.Remember, sign, db, ctx);
+                    else
+                    {
+                        db.Add(new Visit { MemberId = m!.Id, Event = "Failed login", Address = Sessions.Mask(ctx) });
+                        await db.SaveChangesAsync();
+                    }
                     Check(result.Succeeded, result.IsNotAllowed ? "Verify your email before signing in." : result.IsLockedOut ? "Account locked temporarily." : "Invalid email or password.");
                     break;
                 default:
@@ -124,7 +169,7 @@ public static class Accounts
             Check(p.Name.Trim().Length is > 0 and <= 90 && p.Alias.Length <= 50 && p.Age is null or >= 1 and <= 120 && p.Years >= 0 && p.Years <= 85 && p.Relevant >= 0 && p.Relevant <= p.Years, "Check name, age and experience.");
             Check(!p.Public || p.Alias.Trim().Length >= 2, "Choose a public display name.");
             Check(g.Days is >= 1 and <= 730 && g.Minutes is >= 5 and <= 720 && g.Location.Trim().Length is > 0 and <= 150, "Check your target location, duration and minutes.");
-            Check(p.Picture.Length <= 500000 && (p.Picture == "" || System.Text.RegularExpressions.Regex.IsMatch(p.Picture, @"^data:image/(jpeg|png|webp);base64,[a-zA-Z0-9+/=]+$")), "Use a small PNG, JPEG or WebP image.");
+            Check(ValidAvatar(p.Picture), "Use a small PNG, JPEG or WebP image.");
             Check(p.Json().Length - p.Picture.Length < 18000, "Profile text is too long.");
             var cat = await db.Catalog.AsNoTracking().Where(e => e.Enabled).ToDictionaryAsync(e => e.Id);
             bool Is(int key, string kind) => cat.GetValueOrDefault(key)?.Kind == kind;
@@ -176,7 +221,7 @@ public static class Accounts
                 g = old;
             }
             await db.SaveChangesAsync();
-            await db.Users.Where(x=>x.Id==id).ExecuteUpdateAsync(b=>b.SetProperty(x=>x.Draft,(string?)null).SetProperty(x=>x.FullName,p.Name));
+            await db.Users.Where(x => x.Id == id).ExecuteUpdateAsync(b => b.SetProperty(x => x.Draft, (string?)null).SetProperty(x => x.FullName, p.Name));
             await tx.CommitAsync();
             if (change || p.Consent && !await db.MarketHistory.AnyAsync(r => r.GoalId == g.Id))
                 await ai.ResearchGoal(g, p);
@@ -185,7 +230,7 @@ public static class Accounts
                 change
             });
         });
-        api.MapPost("/account", async (Credentials data, UserManager<Member> users, SignInManager<Member> sign, ClaimsPrincipal user, Db db,HttpContext ctx,Presence presence) =>
+        api.MapPost("/account", async (Credentials data, UserManager<Member> users, SignInManager<Member> sign, ClaimsPrincipal user, Db db, HttpContext ctx, Presence presence) =>
         {
             var m = (await users.FindByIdAsync(user.Uid()))!;
             if (data.Email == "delete")
@@ -202,8 +247,10 @@ public static class Accounts
             }
             else
             {
+                Check(data.Password is { Length: <= 200 } && data.Token is { Length: <= 200 }, "Check password length.");
                 Ensure(await users.ChangePasswordAsync(m, data.Password, data.Token));
-                await Sessions.Close(db,m.Id,null,presence);await Sessions.Open(m,false,sign,db,ctx);
+                await Sessions.Close(db, m.Id, null, presence);
+                await Sessions.Open(m, false, sign, db, ctx);
             }
             return Results.Ok();
         });
