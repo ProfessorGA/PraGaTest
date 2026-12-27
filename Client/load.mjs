@@ -1,4 +1,4 @@
-// Isolated loopback check for the V2 development stack. Never point this at a hosted environment.
+// Isolated loopback check for the V3 development stack. Never point this at a hosted environment.
 import { randomUUID } from 'node:crypto';
 import { strict as assert } from 'node:assert';
 const origin = 'http://localhost:5190/api/';
@@ -37,7 +37,7 @@ async function setup(i) {
       confirm: who.password,
     })
   ).value;
-  await call(c, 'auth/verify', { ...who, token: new URLSearchParams(r.route.split('?')[1]).get('token') });
+  assert.equal(r.approval, 'Pending Approval');
   await call(c, 'auth/login', who);
   people.push(c);
   const s = (await call(c, 'state')).value;

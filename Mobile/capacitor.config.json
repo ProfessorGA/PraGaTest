@@ -1,0 +1,18 @@
+{
+  "appId": "app.pragatest.career",
+  "appName": "PraGa Test",
+  "webDir": "www",
+  "server": {
+    "url": "https://praga-test.vercel.app",
+    "cleartext": false,
+    "allowNavigation": [
+      "praga-test.vercel.app"
+    ]
+  },
+  "android": {
+    "allowMixedContent": false
+  },
+  "ios": {
+    "contentInset": "automatic"
+  }
+}

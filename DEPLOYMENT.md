@@ -1,17 +1,17 @@
-# PraGa Test V2.0 deployment and recovery
+# PraGa Test V3.0 deployment and recovery
 
 ## Current environment
 
 | Component | Verified configuration |
 | --- | --- |
-| GitHub | [ProfessorGA/PraGaTest](https://github.com/ProfessorGA/PraGaTest/tree/v2), production branch v2, development branch v2-development |
+| GitHub | [ProfessorGA/PraGaTest](https://github.com/ProfessorGA/PraGaTest/tree/v2), production branch v2, development branch v3-development |
 | UI | [Vercel](https://praga-test.vercel.app), project praga-test, repository root, compiled output Server/wwwroot |
 | Admin | [Protected sign-in](https://praga-test.vercel.app/admin) |
 | API | [Render service](https://praga-test-api.onrender.com/health), base URL https://praga-test-api.onrender.com/api, root Server, Docker, Singapore |
 | Database | Neon PostgreSQL, praga-test-v2, Singapore. [Readiness](https://praga-test-api.onrender.com/ready) checks connectivity and the catalog |
 | Deployment | Vercel and Render follow v2 via Git. Render uses server changes. GitHub Actions tests the build separately and checks the public endpoints. |
 
-Use a feature branch or v2-development and open a pull request to v2. Wait for the checks before merging. Provider builds can start independently of Actions. A successful smoke job alone cannot identify which build is live. Compare the commit in both provider dashboards and run the acceptance checks below. Restrict write access to v2 and enforce checks in repository settings before adding contributors.
+Use a feature branch or v3-development and open a pull request to v2. Wait for the checks before merging. Provider builds can start independently of Actions. A successful smoke job alone cannot identify which build is live. Compare the commit in both provider dashboards and run the acceptance checks below. Restrict write access to v2 and enforce checks in repository settings before adding contributors.
 
 ## Configuration
 
@@ -19,11 +19,12 @@ Use the Render service environment for backend secrets. The [.env.example](.env.
 
 | Capability | Required inputs | Current state |
 | --- | --- | --- |
-| Signup, verification and reset | Resend API key with sending permission in `Mail__ApiKey`, address on an authorized sending domain in `Smtp__From` and the configured `PublicUrl` | Sender and key absent. Registration pauses until configured |
+| Optional password reset email | Resend API key with sending permission in `Mail__ApiKey`, address on an authorized sending domain in `Smtp__From` and the configured `PublicUrl` | Sender and key absent. Signup, login and recovery codes work without mail |
 | AI tutor, assessments, grading and insights | `AI__Key` with access to the selected JSON-capable chat model. Optional `AI__Url` for a compatible HTTPS endpoint. Set `AI__CostPerMillion` for a blended estimate | Key absent. Model defaults to gpt-4.1-mini, editable under AI and sources |
 | Job postings | Adzuna `Jobs__Id` and `Jobs__Key`. Set `Jobs__Country` to the deployment's market code | Absent. The default country is us |
 | Coding exercises | Dedicated isolated Judge0 service over HTTPS in `Judge__Url`, its `Judge__Token` for X-Auth-Token and a matching runtime ID in `Judge__Language` | Absent. Never execute submissions in the web process |
 | Reading updates | Approved HTTPS RSS URLs `Feeds__0`, `Feeds__1` and so on | [Microsoft .NET](https://devblogs.microsoft.com/dotnet/feed/) and [Azure SDK](https://devblogs.microsoft.com/azure-sdk/feed/) configured and imported. No API key needed |
+| Browser alerts | Matched VAPID pair in `Push__PublicKey` and `Push__PrivateKey`, HTTPS PublicUrl | Provisioned in Render. Rotating the pair requires users to resubscribe |
 | Hosting | Git integration, `ConnectionStrings__Forge` and `Protection__Certificate` | Already configured. No hosting credentials are needed for normal pushes |
 
 On Render Free, outbound SMTP ports 25, 465 and 587 are blocked. Use the HTTPS delivery option above. Other hosts may use Smtp__Host, Smtp__Port, Smtp__User, Smtp__Password and Smtp__From with TLS. See [Render free service restrictions](https://render.com/docs/free). A populated mail setting only indicates configuration. Verify delivery with a controlled inbox before sending invitations.
@@ -31,7 +32,7 @@ On Render Free, outbound SMTP ports 25, 465 and 587 are blocked. Use the HTTPS d
 ## Recreate the deployment
 
 1. Create a dedicated Neon PostgreSQL database. Configure an Npgsql connection string in the secret manager with the project host, database, username, password, SSL Mode=VerifyFull, Pooling=true and Maximum Pool Size=15. Use a migration-capable direct database connection for startup migrations. Match the deployed database to the running environment.
-2. Configure ASPNETCORE_ENVIRONMENT=Production, DEMO_MODE=false, LocalMail=false, the canonical HTTPS PublicUrl with no trailing slash, and allowed hostnames. Generate a private X.509 certificate with an RSA key and store the Base64 of its PKCS#12 export with an empty export password as Protection__Certificate. Restrict secret access and back it up separately. Changing it without retaining the old key material invalidates access to protected cookies and outstanding verification links.
+2. Configure ASPNETCORE_ENVIRONMENT=Production, DEMO_MODE=false, LocalMail=false, the canonical HTTPS PublicUrl with no trailing slash, and allowed hostnames. Generate a private X.509 certificate with an RSA key and store the Base64 of its PKCS#12 export with an empty export password as Protection__Certificate. Restrict secret access and back it up separately. Changing it without retaining the old key material invalidates access to protected cookies and outstanding reset links.
 3. For an empty database only, set Admin__Email to an operator-controlled address and Admin__Password to a unique generated secret. The seed creates a confirmed admin only when that identity is absent. It never promotes an existing learner by matching an email. Verify sign-in, remove both bootstrap settings and redeploy. Rotate the password from System. No bootstrap password remains in the current Render settings.
 4. Connect Render to v2, root Server. The Dockerfile publishes .NET 10 and starts the application as a non-root user. The process binds PORT, persists data protection keys in PostgreSQL and logs structured events. Set the health check to /ready. Set Migrate=true after reviewing pending migrations.
 5. Connect Vercel to v2 at the repository root. vercel.json runs npm ci and the Angular production build and rewrites /api and /board to Render. Update those destinations if the service moves. Use same-origin requests. Keep the production origin fixed for CORS, cookies and email links. The frontend uses SignalR long polling.
@@ -67,3 +68,14 @@ pg_restore --dbname=service=praga_restore --exit-on-error --no-owner --no-acl --
 - Compare restored counts and migration history. Validate startup, login and a saved assessment on the restored copy with outbound providers disabled. Protect backup contents, the data protection certificate and recovery credentials separately. A listing alone does not establish recoverability. A production Neon restore drill and scheduled independent dumps remain operational work.
 - For a code-only incident, revert the offending commit on v2 through review or select compatible previous builds in Vercel and Render. Pause automatic promotion during incident response to avoid redeploying a broken revision. Confirm /ready, sign-in and an authenticated reload after reversal.
 - For a database incident, pause writes, snapshot current state and restore into a separate database. Reconcile any newer genuine writes before switching the Render connection. Deploy the compatible code and key material together, recheck counts and permissions, and invalidate sessions if integrity is in doubt. Never drop the live schema as a rollback shortcut.
+
+
+## V3 release and limits
+
+An additive WorkspaceV3 migration adds learner review state, tier, time zone, private files, certificates and rooms. No existing identity needs to verify email. The server initializes new catalog data once under a transaction lock. Test the SQL on an isolated database first. The V2 baseline was 54cec72. The production provider branch stays v2 for continuity.
+
+A pre-upgrade copy named pre-v3-20261227 was created in the existing Neon project without an attached compute endpoint. Keep it private. Check [Neon allowances](https://neon.com/docs/introduction/plans) for branch, storage and restore limits. Also retain encrypted independent backups using the procedure above. Never restore over subsequent learner writes. For rollback use an isolated copy and reconcile later activity. Returning directly to V2 would deny login to unconfirmed V3 learners.
+
+[Render Free](https://render.com/docs/free) can sleep during inactivity. Reminders run on startup and hourly while awake. SignalR presence and long polling depend on an available instance, and cold starts can delay matches. Check [Vercel Hobby restrictions](https://vercel.com/docs/plans/hobby) before commercial use. Monitor data transfer, active database time, storage and API usage. No paid plan or payment flow is enabled.
+
+Use a dedicated Judge0 deployment that enforces sandboxing, time, memory and network isolation. Map installed runtime IDs using Judge__Languages__Python and other language keys. The client has no local execution fallback. Validate model output, token limits, sender delivery and job access with controlled data before rollout. Provider charges and quotas are independent of web hosting.

@@ -1,0 +1,546 @@
+<div class="stack studio">
+  @if (error) {
+    <div class="callout" role="alert">{{ error }}</div>
+  }
+  @if (message) {
+    <div class="callout" role="status">{{ message }}</div>
+  }
+  @if (loading) {
+    <div class="loading"></div>
+  }
+  @if (ready) {
+    @if (advice) {
+      <article class="card stack">
+        <div class="between">
+          <h3>AI suggestions</h3>
+          <button class="text" (click)="advice = null">Close</button>
+        </div>
+        <p>{{ advice.summary }}</p>
+        @for (t of advice.suggestions; track $index) {
+          <p>{{ t }}</p>
+        }
+        @for (t of advice.questions; track $index) {
+          <b>{{ t }}</b>
+        }
+        <p class="preserve">{{ advice.revision }}</p>
+      </article>
+    }
+    @switch (view) {
+      @case ('career') {
+        <div class="between">
+          <h1>Career Intelligence</h1>
+          <a href="#/jobs">Explore live jobs →</a>
+        </div>
+        <div class="card stack">
+          <h3>{{ name(s.profile.currentRoleId) }} · {{ s.profile.years }} years</h3>
+          <p>
+            {{ name(s.profile.professionId) }} → {{ role }} · {{ s.skills.length }} target skills ·
+            {{ s.sessions[0]?.practical ?? '—' }} practical score
+          </p>
+          <label
+            >Professional interests<input
+              [(ngModel)]="interests.focus"
+              placeholder="Leadership, cloud services, accessibility…"
+          /></label>
+          <div class="chips">
+            <button class="primary" (click)="recalculate()">Update paths</button>
+            <button
+              class="outline"
+              (click)="
+                ask('Career', {
+                  paths: allPaths,
+                  interests,
+                  practical: s.sessions[0]?.practical,
+                  current: name(s.profile.currentRoleId),
+                  market: market.slice(0, 3),
+                })
+              "
+            >
+              Ask AI for guidance
+            </button>
+          </div>
+          <small
+            >Compatibility counts demonstrated proficient skills against all mapped requirements. Readiness
+            averages assessed requirements only. Preparation budgets 30 minutes per baseline check and two
+            hours per measured gap, plus a review. These are planning estimates.</small
+          >
+        </div>
+        @for (c of categories; track c; let i = $index) {
+          <h3>{{ c }}</h3>
+          <div class="vgrid">
+            @for (p of category(i); track p.id) {
+              <article class="card stack">
+                <span class="pill">{{ p.assessed }}/{{ p.requirements }} assessed</span>
+                <h3>{{ p.role }}</h3>
+                <strong>{{
+                  p.compatibility == null ? 'Not assessed' : p.compatibility + '% compatible'
+                }}</strong>
+                <div class="bar"><i [style.width.%]="p.compatibility || 0"></i></div>
+                <p>Readiness · {{ p.readiness ?? '—' }}/100</p>
+                <p>Required skills · {{ p.skills }}</p>
+                <p>Demonstrated · {{ p.matching }}</p>
+                <p>Improve · {{ p.gaps }}</p>
+                <p>Not assessed · {{ p.unknown }}</p>
+                <small
+                  >{{ p.days }} study days at {{ s.active.minutes }} min/day ·
+                  {{ p.advanced ? 'Explore leadership or specialization' : 'Build hands-on experience' }}.
+                  Experience requirements vary by employer. Source · role catalog
+                  {{ p.source | date }}</small
+                >
+                <button class="outline" (click)="focus(p)">Review as target</button>
+              </article>
+            } @empty {
+              <p>No matching paths in this category yet.</p>
+            }
+          </div>
+        }
+        <p>Demand and pay are shown only with posting evidence. <a href="#/jobs">Review job sources</a></p>
+      }
+      @case ('jobs') {
+        <h1>Jobs and preparation</h1>
+        <article class="card stack">
+          <h3>Job description analysis</h3>
+          <div class="fields">
+            <label>Company<input [(ngModel)]="job.company" /></label
+            ><label>Target designation<input [(ngModel)]="job.role" /></label
+            ><label>Experience level<input [(ngModel)]="job.level" /></label>
+            <label
+              >Interview date<input type="date" [(ngModel)]="job.date" (change)="remaining = daysLeft()"
+            /></label>
+          </div>
+          <div class="chips">
+            @for (n of [1, 3, 7, 14, 30]; track n) {
+              <button class="soft sm" (click)="setDays(n)">{{ n === 1 ? '24 hours' : n + ' days' }}</button>
+            }
+          </div>
+          <label>Public posting URL<input type="url" [(ngModel)]="job.url" /></label>
+          <div class="chips">
+            <button class="outline" (click)="posting()">Import posting</button
+            ><input type="file" accept=".pdf,.docx,.txt" (change)="importFile($event)" />
+          </div>
+          <small
+            >Supports approved public job boards. For private or dynamic pages, paste the description below.
+            Do not upload confidential information.</small
+          >
+          <label
+            >Job description<textarea rows="7" [(ngModel)]="job.body" (change)="analyze()"></textarea>
+          </label>
+          <div class="chips">
+            <button class="primary" (click)="analyze(); save('Job', job)">Analyze and save</button
+            ><button class="soft" (click)="ask('Job', job)">AI extraction</button
+            ><button class="outline" (click)="planJob()">Create preparation plan</button>
+          </div>
+        </article>
+        @if (job.body) {
+          <div class="card stack">
+            <h3>
+              {{ match.score === null ? 'Insufficient evidence' : match.score + '% demonstrated match' }}
+            </h3>
+            <p>
+              Catalog terms found in the supplied posting. Check required versus preferred labels with the
+              employer.
+            </p>
+            @for (k of ['required', 'preferred', 'match', 'gaps', 'unknown']; track k) {
+              <p>
+                <b>{{ k | titlecase }}</b> · {{ match[k].join(', ') || 'None detected' }}
+              </p>
+            }
+            @for (k of ['experience', 'duties', 'qualifications', 'expectations']; track k) {
+              <p>
+                <b>{{ k | titlecase }}</b> · {{ match[k] }}
+              </p>
+            }
+            <p>
+              {{ match.days }} estimated days · First review {{ match.priorities.join(', ') || job.role }}
+            </p>
+            <a href="#/interviews">Prepare interview rounds →</a>
+          </div>
+        }
+        @if (job.date || job.plan) {
+          <ng-container *ngTemplateOutlet="schedule" />
+        }
+        <div class="card stack">
+          <h3>Job recommendations</h3>
+          <div class="fields">
+            <label>Location filter<input [(ngModel)]="interests.location" /></label
+            ><label
+              >Minimum salary in posting currency<input type="number" [(ngModel)]="interests.salary"
+            /></label>
+          </div>
+          <button class="outline" (click)="save('Interest', interests)">Save preferences</button>
+          <p>
+            {{ role }} · {{ s.active.location }} · {{ market.length }} matching listings. Listings without
+            pay are included.
+          </p>
+          @for (j of market; track j.url) {
+            <article class="callout stack">
+              <a [href]="j.url" target="_blank" rel="noopener">{{ j.title }} ↗</a>
+              <p>
+                {{ j.company }} · {{ j.location }} · {{ j.date | date }} ·
+                {{ j.min || j.max ? (j.min || '—') + ' – ' + (j.max || '—') : 'Pay unavailable' }}
+              </p>
+              <p>
+                Skill match · {{ j.fit.score ?? '—' }} · Review
+                {{ j.fit.priorities.join(', ') || 'employer requirements' }}
+              </p>
+              <p>{{ j.fit.experience }}</p>
+              <div class="chips">
+                <button class="outline" (click)="save('Saved', j, jobKey(j))">Save listing</button
+                ><button class="soft" (click)="planJob(j)">Prepare</button>
+              </div>
+            </article>
+          } @empty {
+            <p>
+              {{
+                s.jobs
+                  ? 'No matching listings. Check market research and consent in your profile.'
+                  : 'Live listings require an Adzuna connection. Analyze a posting above to begin.'
+              }}
+            </p>
+          }
+          @for (j of list('Saved'); track j.key) {
+            <div class="line">
+              <a [href]="j.url" rel="noopener" target="_blank">{{ j.title }}</a
+              ><button class="soft" (click)="planJob(j)">Prepare</button
+              ><button class="text" (click)="remove('Saved', j)">Remove</button>
+            </div>
+          }
+        </div>
+      }
+      @case ('interviews') {
+        <h1>Company interview preparation</h1>
+        <section class="card stack">
+          <h3>{{ job.company || 'Practice interview' }} · {{ job.role }}</h3>
+          <a href="#/jobs">Edit company, job description, level and interview date →</a>
+          <p>
+            Questions are practice material. They are not actual employer questions or hiring predictions.
+          </p>
+          <label
+            >Company research and public experience notes<textarea
+              rows="4"
+              [(ngModel)]="job.research"
+            ></textarea></label
+          ><label>Public source link<input type="url" [(ngModel)]="job.source" /></label>
+          <small>Your research is unverified. Check it against the employer’s official website.</small>
+          <div class="chips">
+            <button class="outline" (click)="save('Job', job)">Save research</button
+            ><button class="soft" (click)="ask('Company', job)">AI practice questions</button>
+          </div>
+          @for (q of practice(job, match, s); track $index) {
+            <label class="inline"
+              ><input
+                type="checkbox"
+                [checked]="job.done?.['round' + $index]"
+                (change)="check('round' + $index, q)"
+              />{{ q }}</label
+            >
+          }
+        </section>
+        @if (job.date) {
+          <ng-container *ngTemplateOutlet="schedule" />
+        }
+        <article class="card stack">
+          <h3>Text interview simulator</h3>
+          @if (!game.questions || game.done) {
+            <button class="primary" (click)="start()">Start eight rounds</button>
+          }
+          @if (game.done) {
+            <h2>{{ game.total }}/100 · practice performance</h2>
+            <p>
+              Revisit the lowest-scoring responses and retest. Local scores measure answer structure only.
+            </p>
+            @for (round of rounds; track round) {
+              <div class="line">
+                {{ round }} <b class="end">{{ roundScore(round) }}%</b>
+              </div>
+            }
+            @for (a of game.answers; track $index) {
+              <details>
+                <summary>
+                  {{ a.score >= 75 ? 'Strong structure' : 'Needs review' }} · {{ a.round }} · {{ a.score }}%
+                </summary>
+                <p>{{ a.q }}</p>
+                <p>{{ a.answer }}</p>
+                <b>{{ a.ai ? 'AI feedback' : 'Local structure checklist' }}</b>
+                <p>{{ a.why }}</p>
+              </details>
+            }
+          } @else if (game.questions) {
+            <p>{{ game.company }} · Round {{ game.index + 1 }} of 8 · {{ rounds[game.index] }}</p>
+            <h3>{{ game.follow || game.questions[game.index] }}</h3>
+            <textarea rows="6" placeholder="Type your answer" [(ngModel)]="draft"></textarea
+            ><button class="primary" [disabled]="loading || !draft.trim()" (click)="reply()">
+              Submit answer</button
+            ><small
+              >{{
+                s.ai && s.profile.consent
+                  ? 'AI feedback when available'
+                  : 'Local answer structure checklist'
+              }}
+              · responses saved privately</small
+            >
+          }
+        </article>
+      }
+      @case ('resume') {
+        <h1>Resume builder</h1>
+        <div class="card stack">
+          <label
+            >Extract text from PDF, DOCX or TXT<input
+              type="file"
+              accept=".pdf,.docx,.txt"
+              (change)="importFile($event, true)"
+          /></label>
+          <p>Review the extracted text before saving. Include only real achievements and qualifications.</p>
+          @for (
+            k of ['name', 'contact', 'summary', 'experience', 'projects', 'education', 'skills'];
+            track k
+          ) {
+            <label
+              >{{ k | titlecase
+              }}<textarea [rows]="k === 'experience' ? 6 : 2" [(ngModel)]="resume[k]"></textarea>
+            </label>
+          }
+          <div class="chips">
+            <button class="primary" (click)="save('Resume', resume)">Save resume</button
+            ><button class="soft" (click)="ask('Resume', compose(resume))">Improve with AI</button
+            ><button class="outline" (click)="download('PDF', resume)">Download PDF</button
+            ><button class="outline" (click)="download('DOCX', resume)">Download DOCX</button>
+          </div>
+          <h3>Estimated ATS match · {{ ats == null ? 'No job terms' : ats + '%' }}</h3>
+          <p>
+            {{
+              missing.length
+                ? 'Missing keywords · ' + missing.join(', ')
+                : 'No additional keywords identified.'
+            }}
+          </p>
+          <p>
+            Keyword overlap with the <a href="#/jobs">saved posting</a> is an estimate. Actual recruitment
+            systems differ.
+          </p>
+        </div>
+      }
+      @case ('code') {
+        <code-lab
+          [languages]="data.languages"
+          [saved]="value('Program')"
+          (save)="save('Program', $event)"
+          (review)="ask('Code', $event)"
+        />
+      }
+      @case ('communication') {
+        <h1>Professional communication</h1>
+        <article class="card stack">
+          <select [(ngModel)]="exercise">
+            @for (x of english; track x[0]) {
+              <option [ngValue]="x">{{ x[0] }}</option>
+            }
+          </select>
+          <h3>{{ exercise[1] }}</h3>
+          <textarea rows="6" [(ngModel)]="draft"></textarea>
+          <div class="chips">
+            <button class="primary" (click)="reviewEnglish()">Review structure</button
+            ><button class="outline" (click)="ask('English', { task: exercise[1], answer: draft })">
+              AI coaching
+            </button>
+          </div>
+          @if (feedback) {
+            <p class="preserve">{{ feedback }}</p>
+          }
+          <details>
+            <summary>Example response</summary>
+            <p>{{ exercise[2] }}</p>
+          </details>
+          <p>Local checks highlight wording and structure. Regional varieties of English are welcome.</p>
+          @if (value('English').draft) {
+            <button class="text" (click)="draft = value('English').draft">Restore last draft</button>
+          }
+        </article>
+        <article class="card stack">
+          <h3>Learning translator</h3>
+          <label
+            >Language<select [(ngModel)]="language">
+              @for (l of s.languages; track l) {
+                <option>{{ l }}</option>
+              }
+            </select></label
+          >
+          <textarea
+            rows="5"
+            placeholder="Paste a lesson, question or recommendation"
+            [(ngModel)]="original"
+          ></textarea>
+          <button class="primary" (click)="translate()">Translate with AI</button>
+          @if (translated) {
+            <button class="text" (click)="displayTranslation = !displayTranslation">
+              Switch original / translation
+            </button>
+            <p class="preserve">{{ displayTranslation ? translated : original }}</p>
+          }
+        </article>
+      }
+      @case ('notes') {
+        <h1>Study notes and flashcards</h1>
+        <div class="vgrid">
+          <div class="card stack">
+            <h3>{{ note.key ? 'Edit note' : 'New note' }}</h3>
+            <input placeholder="Title" [(ngModel)]="note.title" /><select [(ngModel)]="note.skill">
+              <option value="">General</option>
+              @for (x of s.skills; track x.id) {
+                <option>{{ x.name }}</option>
+              }</select
+            ><textarea rows="5" placeholder="What did you learn?" [(ngModel)]="note.body"></textarea>
+            <input placeholder="Key concept" [(ngModel)]="note.highlight" /><button
+              class="primary"
+              (click)="saveNote()"
+            >
+              Save note
+            </button>
+          </div>
+          <div class="card stack">
+            <h3>Make a flashcard</h3>
+            <textarea placeholder="Question" [(ngModel)]="card.front"></textarea
+            ><textarea placeholder="Answer" [(ngModel)]="card.back"></textarea
+            ><button class="outline" (click)="saveCard()">Save flashcard</button>
+            <h3>{{ due.length }} cards due</h3>
+            @if (due[0]; as c) {
+              <b>{{ c.front }}</b><button class="text" (click)="reveal = true">Reveal answer</button>
+              @if (reveal) {
+                <p>{{ c.back }}</p>
+                <div class="chips">
+                  <button class="outline" (click)="grade(c, false)">Again tomorrow</button
+                  ><button class="soft" (click)="grade(c, true)">Remembered</button>
+                </div>
+              }
+            }
+          </div>
+        </div>
+        <div class="between">
+          <input class="search" placeholder="Search by skill or text" [(ngModel)]="filter" /><button
+            class="outline"
+            (click)="exportNotes()"
+          >
+            Export notes
+          </button>
+        </div>
+        @for (n of notes; track n.key) {
+          <article class="card stack">
+            <h3>{{ n.title }} · {{ n.skill }}</h3>
+            <p class="preserve">{{ n.body }}</p>
+            <mark>{{ n.highlight }}</mark>
+            <div class="chips">
+              <button class="text" (click)="editNote(n)">Edit</button
+              ><button class="text" (click)="newCard(n)">AI flashcard</button
+              ><button class="text" (click)="remove('Note', n)">Delete</button>
+            </div>
+          </article>
+        }
+        @for (b of list('Bookmark'); track b.key) {
+          <div class="card stack">
+            <b>{{ b.missed ? 'Missed question' : 'Saved question' }}</b>
+            <p>{{ b.prompt }}</p>
+            <p>{{ b.explanation }}</p>
+            <button class="text" (click)="remove('Bookmark', b)">Remove</button>
+          </div>
+        }
+        @for (c of list('Card'); track c.key) {
+          <div class="line">
+            {{ c.front }} <small>Due {{ c.due || 'today' }}</small
+            ><button class="text" (click)="remove('Card', c)">Remove</button>
+          </div>
+        }
+      }
+      @case ('rooms') {
+        <match-room [s]="s" />
+      }
+      @case ('wallet') {
+        <h1>Rewards and achievements</h1>
+        <div class="card stack">
+          <div class="between">
+            <h2>{{ data.balance }} XP available</h2>
+            <span class="pill">{{ s.tier }} · billing off</span>
+          </div>
+          <p>{{ data.earned }} lifetime XP · spending does not affect readiness or rankings.</p>
+          @for (x of rewards; track x.id) {
+            <div class="line">
+              <b>{{ x.name }}</b
+              ><button
+                class="soft end"
+                [disabled]="owned(x) || data.balance < +x.details"
+                (click)="redeem(x)"
+              >
+                {{ owned(x) ? 'Unlocked' : x.details + ' XP' }}
+              </button>
+            </div>
+          }
+        </div>
+        <div class="card stack">
+          <h3>Learning certificates</h3>
+          <p>Recognizes completed learning only. No accreditation, licensing or clinical authorization.</p>
+          <button class="outline" (click)="certificate()">Issue eligible certificates</button>
+          @for (c of data.certs; track c.code) {
+            <div class="line">
+              <a [href]="'/certificate/' + c.code" target="_blank">{{ c.title }}</a
+              ><button class="soft" (click)="download('Certificate', c)">Download PDF</button>
+            </div>
+          }
+        </div>
+        <div class="card">
+          <h3>Transaction history</h3>
+          @for (x of data.ledger; track x.id) {
+            <div class="line">
+              {{ x.created | date }} · {{ x.type }} <b class="end">{{ x.amount }} XP</b>
+            </div>
+          }
+        </div>
+      }
+      @case ('preferences') {
+        <div class="card stack">
+          <h3>Language and notifications</h3>
+          <label
+            >Navigation and translation language<select [(ngModel)]="prefs.language">
+              @for (l of s.languages; track l) {
+                <option>{{ l }}</option>
+              }
+            </select></label
+          >
+          <div class="chips">
+            @for (
+              k of ['reminders', 'weekly', 'interview', 'achievements', 'rank', 'readiness', 'approval'];
+              track k
+            ) {
+              <label class="inline"
+                ><input type="checkbox" [(ngModel)]="prefs[k]" />{{ k | titlecase }}</label
+              >
+            }
+          </div>
+          <div class="fields">
+            <label
+              >Quiet from (0–23)<input type="number" min="0" max="23" [(ngModel)]="prefs.start" /></label
+            ><label>Quiet until<input type="number" min="0" max="23" [(ngModel)]="prefs.end" /></label>
+          </div>
+          <div class="chips">
+            <button class="primary" (click)="save('Preferences', prefs)">Save preferences</button
+            ><button class="outline" (click)="push(!prefs.push)">
+              {{ prefs.push ? 'Disable' : 'Enable' }} browser notifications
+            </button>
+          </div>
+        </div>
+      }
+    }
+  }
+</div>
+<ng-template #schedule
+  ><div class="card stack">
+    <h3>Interview countdown · {{ remaining < 0 ? 'Past interview' : remaining + ' days' }}</h3>
+    @for (item of plan; track item.day) {
+      <label class="inline"
+        ><input type="checkbox" [checked]="job.done?.[item.day]" (change)="check(item.day, item.task)" />{{
+          item.day
+        }}
+        · {{ item.task }}</label
+      >
+    }
+  </div></ng-template
+>

@@ -25,6 +25,25 @@
 }
 @if (!ready) {
   <div class="splash"></div>
+} @else if (certificate) {
+  <main class="public">
+    <article class="card stack">
+      <h2>PraGa Test · Learning achievement</h2>
+      @if (certificate.invalid) {
+        <p>Certificate unavailable or revoked.</p>
+      } @else {
+        <h1>{{ certificate.learner }}</h1>
+        <b>{{ certificate.title }}</b>
+        <p>{{ certificate.result }} · {{ certificate.created | date }}</p>
+        <small>{{ certificate.code }}</small>
+        <p>
+          Verified learning record only. No professional qualification, medical licence or clinical
+          authorization is conferred.
+        </p>
+      }
+    </article>
+    <ng-container *ngTemplateOutlet="credit" />
+  </main>
 } @else if (!pages[route]) {
   <div class="public" [class.entry]="route !== 'home'">
     <header>
@@ -78,10 +97,9 @@
               {
                 login: 'Welcome back',
                 register: 'Create your account',
-                verify: 'Verify email',
+                recover: 'Use recovery code',
                 forgot: 'Forgot password?',
                 reset: 'Reset password',
-                resend: 'Verify your account',
               }[route]
             }}
           </h2>
@@ -94,9 +112,7 @@
           @if (mail) {
             <p>{{ mail.message }}</p>
             @if (mail.route) {
-              <button class="primary" type="button" (click)="go(mail.route)">
-                Open {{ route === 'forgot' ? 'reset' : 'verification' }} link
-              </button>
+              <button class="primary" type="button" (click)="go(mail.route)">Open reset link</button>
             }
           } @else {
             @if (route === 'register') {
@@ -124,7 +140,20 @@
                 [(ngModel)]="form.email"
               />
             </label>
-            @if (['login', 'register', 'reset'].includes(route)) {
+            @if (route === 'recover') {
+              <label>
+                One-time recovery code
+                <input name="code" [(ngModel)]="form.code" autocomplete="one-time-code" required />
+              </label>
+            }
+            @if (route === 'forgot' && !auth.mail) {
+              <p>
+                Email reset is unavailable.
+                <a href="#/recover">Use your saved recovery code</a>
+                .
+              </p>
+            }
+            @if (['login', 'register', 'reset', 'recover'].includes(route)) {
               <label>
                 {{ route === 'reset' ? 'New password' : 'Password' }}
                 <input
@@ -178,36 +207,28 @@
                   .
                 </span>
               </label>
-              @if (!auth.mail) {
-                <small role="status">
-                  Email verification is awaiting service configuration. New registrations are temporarily
-                  paused.
-                </small>
-              }
             }
             <button
               class="primary"
               [disabled]="
                 working ||
-                (route === 'register' &&
-                  (!auth.mail || !form.accept || form.password !== form.confirm || strength !== 5))
+                (route === 'register' && (!form.accept || form.password !== form.confirm || strength !== 5))
               "
             >
               {{
                 {
                   login: 'Sign in',
                   register: 'Create account',
-                  verify: 'Verify email',
+                  recover: 'Use recovery code',
                   forgot: 'Send reset link',
                   reset: 'Save password',
-                  resend: 'Send verification link',
                 }[route]
               }}
             </button>
           }
           @if (route === 'login') {
             <a href="#/register">Create account</a>
-            <a href="#/resend">Resend verification email</a>
+            <a href="#/recover">Use recovery code</a>
           } @else if (route !== 'register' || mail) {
             <a href="#/login">Back to sign in</a>
           }
@@ -217,9 +238,11 @@
         </form>
       </div>
     }
+    <ng-container *ngTemplateOutlet="credit" />
   </div>
 } @else if (route === 'admin') {
   <admin-portal (leave)="logout()" (theme)="theme()" />
+  <ng-container *ngTemplateOutlet="credit" />
 } @else {
   <div
     class="shell"
@@ -247,11 +270,19 @@
                 "
               >
                 <lucide-icon [name]="item[2]" />
-                <span>{{ item[1] }}</span>
+                <span>{{ translateNav(item[1], language) }}</span>
               </a>
             }
           </div>
         }
+        <a href="#/preferences">
+          <lucide-icon name="sliders-horizontal" />
+          <span>Language & alerts</span>
+        </a>
+        <a href="#/settings" (click)="$event.preventDefault(); install()">
+          <lucide-icon name="download" />
+          <span>Install App</span>
+        </a>
       </nav>
       <div class="sidefoot">
         @if (s.demo) {
@@ -338,8 +369,61 @@
         </div>
       </header>
       <main [attr.data-route]="route">
+        @if (!s.demo && route !== 'session') {
+          <div class="between mini-status">
+            @if (s.rewards?.includes('Scholar badge')) {
+              <span class="pill">★ Scholar</span>
+            }
+            <span class="pill" [class.success]="s.approval === 'Approved'">
+              {{ s.approval === 'Approved' ? '✓ Approved' : s.approval }}
+            </span>
+            <button class="text" (click)="install()">Install App</button>
+          </div>
+        }
+        @if (medical) {
+          <p class="callout">
+            Educational simulation only. No clinical certification, licence or authority to treat patients.
+            Use fictional information and follow local standards.
+            <a
+              href="https://www.who.int/news-room/fact-sheets/detail/patient-safety"
+              target="_blank"
+              rel="noopener"
+            >
+              WHO patient safety
+            </a>
+            · UK examples
+            <a href="https://www.nmc.org.uk/standards/code/">NMC</a>
+            and
+            <a href="https://www.hcpc-uk.org/standards/standards-of-conduct-performance-and-ethics/">
+              HCPC
+            </a>
+          </p>
+        }
+        @if (
+          [
+            'career',
+            'jobs',
+            'interviews',
+            'resume',
+            'code',
+            'communication',
+            'notes',
+            'rooms',
+            'wallet',
+            'preferences',
+          ].includes(route)
+        ) {
+          <career-studio [s]="s" [view]="route" (refresh)="sync()" />
+        }
         @switch (route) {
           @case ('dashboard') {
+            @if (upcoming.date && countdown >= 0) {
+              <a href="#/interviews" class="callout">
+                {{ upcoming.company || upcoming.role }} ·
+                {{ countdown ? countdown + ' days until your interview' : 'Interview today' }} · Open
+                preparation plan →
+              </a>
+            }
             <div class="welcome between">
               <div>
                 <h1>
@@ -527,6 +611,8 @@
                 <small>{{ articles[0]?.kind === 'News' ? 'Source feed' : 'Editorial reading list' }}</small>
               </section>
             </div>
+            <ng-container *ngTemplateOutlet="weekPanel" />
+            <skill-capability [s]="s" />
           }
           @case ('onboarding') {
             <form class="card setup stack" (ngSubmit)="saveProfile()">
@@ -970,6 +1056,7 @@
             <ng-container *ngTemplateOutlet="assessment" />
           }
           @case ('daily') {
+            <ng-container *ngTemplateOutlet="weekPanel" />
             <ng-container *ngTemplateOutlet="assessment" />
           }
           @case ('tasks') {
@@ -1041,7 +1128,12 @@
                     <span class="pill">{{ q.format }}</span>
                     <small>{{ q.difficulty }} · {{ q.ai ? 'AI draft' : 'Question bank' }}</small>
                   </div>
-                  <h2>{{ q.prompt }}</h2>
+                  <h2>{{ translated || q.prompt }}</h2>
+                  @if (language !== 'English') {
+                    <button class="text" (click)="translate(q.prompt)">
+                      {{ translated ? 'Show original' : 'Translate · ' + language }}
+                    </button>
+                  }
                   @if (q.options.length) {
                     @for (opt of q.options; track opt; let i = $index) {
                       <button
@@ -1217,6 +1309,17 @@
                     {{ x.answer.split('|').join(', ') }}
                   </b>
                   <p>{{ x.feedback }} {{ x.explanation }}</p>
+                  <button class="text" (click)="saveQuestion(x)">
+                    {{ x.score < 70 ? 'Save missed answer' : 'Bookmark question' }}
+                  </button>
+                  @if (language !== 'English') {
+                    <button class="text" (click)="translateReview(x)">
+                      {{ x.translation ? 'Show original' : 'Translate explanation' }}
+                    </button>
+                    @if (x.translation) {
+                      <p>{{ x.translation }}</p>
+                    }
+                  }
                   <div class="between">
                     @if (x.source.startsWith('https://')) {
                       <a [href]="x.source" target="_blank" rel="noopener">
@@ -1294,7 +1397,15 @@
                       </select>
                     </label>
                   }
-                  <p>{{ lesson.lesson.introduction }}</p>
+                  <p>{{ translated || lesson.lesson.introduction }}</p>
+                  @if (language !== 'English') {
+                    <button
+                      class="text"
+                      (click)="translate(lesson.lesson.introduction + ' ' + lesson.lesson.example)"
+                    >
+                      {{ translated ? 'Show original' : 'Translate lesson' }}
+                    </button>
+                  }
                   <h3>Key concepts</h3>
                   @for (x of lesson.lesson.concepts; track x) {
                     <div class="flex">
@@ -1435,6 +1546,7 @@
             <ng-container *ngTemplateOutlet="gapReport" />
           }
           @case ('analytics') {
+            <skill-capability [s]="s" [full]="true" />
             <div class="heading between">
               <div>
                 <h1>Progress analytics</h1>
@@ -1833,10 +1945,49 @@
             </div>
           }
           @case ('settings') {
+            <div class="card stack">
+              <h3>PraGa Test V3.0 · {{ s.approval }}</h3>
+              <a href="#/preferences">Language and notification settings</a>
+              <p>
+                Email ownership · {{ s.emailConfirmed ? 'Confirmed' : 'Unconfirmed' }}. Approval is separate
+                from email ownership.
+              </p>
+              <button class="outline" (click)="install()">Install App</button>
+              <label>
+                Time zone
+                <input list="zones" [(ngModel)]="s.zone" />
+                <datalist id="zones">
+                  @for (z of zones; track z) {
+                    <option [value]="z"></option>
+                  }
+                </datalist>
+              </label>
+              <button class="outline" (click)="setZone()">Save time zone</button>
+              @if (!s.demo) {
+                <h3>One-time password recovery</h3>
+                <p>
+                  Save a private recovery code before you lose access. Generating another code replaces the
+                  previous one.
+                </p>
+                <input
+                  #currentSecret
+                  type="password"
+                  autocomplete="current-password"
+                  placeholder="Current password"
+                />
+                <button class="outline" (click)="makeRecovery(currentSecret)">
+                  Generate recovery code
+                </button>
+                @if (recovery) {
+                  <code>{{ recovery }}</code>
+                  <button class="text" (click)="recovery = ''">Hide code</button>
+                }
+              }
+            </div>
             <div class="heading">
               <h1>
                 Settings
-                <span class="pill">PraGa Test V2.0</span>
+                <span class="pill">PraGa Test V3.0</span>
               </h1>
               <p>{{ s.demo ? 'Development demo' : s.email }}</p>
             </div>
@@ -1911,6 +2062,7 @@
             </div>
           }
         }
+        <ng-container *ngTemplateOutlet="credit" />
       </main>
     </div>
     <div class="bottom">
@@ -2219,9 +2371,11 @@
             have permission to share. Scores are study estimates.
           </p>
           <p>
-            We store your profile, learning progress and answers. Authorized administrators can review
-            account, device, masked IP, sign-in and module activity for support and security. Session and
-            login history expire after 90 days following expiry or creation.
+            We store your profile, answers, learning history and saved content, including notes, job
+            descriptions and resume text. Never enter patient records or confidential employer information.
+            Anyone with a certificate link can view its recipient and result. Authorized administrators can
+            review account, device, masked IP, sign-in and module activity for support and security. Session
+            and login history expire after 90 days following expiry or creation.
           </p>
           <p>
             Public ranking and external analysis are optional. You may change consent, revoke sessions or
@@ -2241,10 +2395,19 @@
         @case ('submit') {
           <h2>Submit session?</h2>
           <p>
-            {{ answered }} of {{ qs.length }} questions answered. Skipped questions count as zero. Submitted
-            answers can’t be changed.
+            {{ answered }} of {{ qs.length }} questions answered.
+            @if (session.mode === 'Daily challenge') {
+              Answer all questions for daily credit.
+            } @else {
+              Skipped questions count as zero.
+            }
+            Submitted answers can’t be changed.
           </p>
-          <button class="primary" [disabled]="working" (click)="finish()">
+          <button
+            class="primary"
+            [disabled]="working || (session.mode === 'Daily challenge' && answered < qs.length)"
+            (click)="finish()"
+          >
             {{ working ? 'Evaluating…' : 'Submit answers' }}
           </button>
           <button class="outline" (click)="close()">Return to review</button>
@@ -2297,3 +2460,50 @@
     </div>
   </dialog>
 }
+
+<ng-template #credit>
+  <footer class="credit">
+    © {{ year }} PraGa Test. All rights reserved.
+    <span>Powered by Alen Mathew Zachariah</span>
+  </footer>
+</ng-template>
+<ng-template #weekPanel>
+  @if (s.week) {
+    <section class="card stack">
+      <div class="between">
+        <div>
+          <h3>Five-day challenge</h3>
+          <p>{{ s.week.zone }} · Monday to Sunday</p>
+        </div>
+        <strong class="pill">
+          {{ s.week.count }}/5 · {{ s.week.percent }}% {{ s.week.count === 5 ? 'Completed' : '' }}
+        </strong>
+      </div>
+      <div class="bar"><i [style.width.%]="s.week.percent"></i></div>
+      <div class="dayStrip">
+        @for (d of s.week.days; track d.date) {
+          <button
+            [class.today]="d.today"
+            [class.doneDay]="d.attempt"
+            [disabled]="!d.attempt && !d.today"
+            (click)="d.attempt ? go('session/' + d.attempt) : go('daily')"
+            [title]="d.date"
+          >
+            <small>{{ d.date | date: 'EEE' }}</small>
+            <b>{{ d.attempt ? '✓' : (d.date | date: 'd') }}</b>
+          </button>
+        }
+      </div>
+      <div class="chips">
+        <b>{{ s.week.remaining }} days to go</b>
+        · {{ s.week.rest }} rest days available · {{ s.week.streak }} consecutive successful weeks ·
+        {{ s.week.xp }} XP this week
+      </div>
+      @if (s.week.count === 5) {
+        <a href="#/practice">Optional practice →</a>
+      } @else {
+        <small>Complete a challenge on any five days. Your daily streak is tracked separately.</small>
+      }
+    </section>
+  }
+</ng-template>

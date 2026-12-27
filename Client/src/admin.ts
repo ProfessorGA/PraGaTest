@@ -1,3 +1,5 @@
+import { Operations } from './operations';
+import { Approvals } from './approvals';
 import { Monitor } from './monitor';
 import { Component, EventEmitter, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -6,7 +8,7 @@ import { request } from './request';
 @Component({
   selector: 'admin-portal',
   standalone: true,
-  imports: [CommonModule, FormsModule, Monitor],
+  imports: [CommonModule, FormsModule, Monitor, Approvals, Operations],
   templateUrl: './admin.html',
 })
 export class Admin {
@@ -14,6 +16,9 @@ export class Admin {
   @Output() theme = new EventEmitter();
   tabs = [
     'Overview',
+    'Account approvals',
+    'V3 management',
+    'Reward',
     'Live users',
     'AI analytics',
     'Users',

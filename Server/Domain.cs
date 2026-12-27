@@ -10,6 +10,10 @@ namespace Forge;
 
 public class Member : IdentityUser
 {
+    public string Approval { get; set; } = "Pending Approval";
+    public string ReviewNotes { get; set; } = "";
+    public string Tier { get; set; } = "Free";
+    public string Zone { get; set; } = "UTC";
     public string FullName { get; set; } = "";
     public DateTime? AcceptedAt
     {
@@ -371,6 +375,8 @@ public class Generation : Record
 }
 public class Rules
 {
+    public int[] Bands { get; set; } = [90, 75, 60, 40];
+    public string[] Languages { get; set; } = ["English", "Malayalam", "Hindi", "Tamil"];
     public int IdleMinutes { get; set; } = 5;
     public int TokensPerDay { get; set; } = 200000;
     public int Daily { get; set; } = 3;
@@ -397,6 +403,11 @@ public static class Codec
 public class Db(DbContextOptions<Db> options) : IdentityDbContext<Member>(options), IDataProtectionKeyContext
 {
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+    public DbSet<StudyFile> Files => Set<StudyFile>();
+    public DbSet<Credential> Certificates => Set<Credential>();
+    public DbSet<MatchRoom> Rooms => Set<MatchRoom>();
+    public DbSet<Player> Players => Set<Player>();
+    public DbSet<Play> Plays => Set<Play>();
     public DbSet<Login> Logins => Set<Login>();
     public DbSet<Visit> Visits => Set<Visit>();
     public DbSet<Points> Ledger => Set<Points>();
@@ -428,6 +439,14 @@ public class Db(DbContextOptions<Db> options) : IdentityDbContext<Member>(option
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
+        b.Entity<StudyFile>().HasIndex(x => new { x.MemberId, x.Kind, x.Key }).IsUnique();
+        b.Entity<Credential>().HasIndex(x => x.Code).IsUnique();
+        b.Entity<Credential>().HasIndex(x => new { x.MemberId, x.Title }).IsUnique();
+        b.Entity<MatchRoom>().HasIndex(x => x.Code).IsUnique();
+        b.Entity<Player>().HasIndex(x => new { x.MemberId, x.RoomId }).IsUnique();
+        b.Entity<Play>().HasIndex(x => new { x.MemberId, x.RoomId, x.Number }).IsUnique();
+        b.Entity<Player>().HasOne<MatchRoom>().WithMany().HasForeignKey(x => x.RoomId);
+        b.Entity<Play>().HasOne<MatchRoom>().WithMany().HasForeignKey(x => x.RoomId);
         b.Entity<Login>().HasIndex(x => x.Reference).IsUnique();
         b.Entity<Login>().HasIndex(x => new { x.MemberId, x.Expires, x.Revoked });
         b.Entity<Visit>().HasIndex(x => new { x.MemberId, x.Created });
@@ -495,6 +514,70 @@ public class Points : Owned
     public string Source { get; set; } = "";
     public string Type { get; set; } = "";
     public int Amount
+    {
+        get; set;
+    }
+}
+
+public class StudyFile : Owned
+{
+    public string Kind { get; set; } = "";
+    public string Key { get; set; } = "";
+    public string Data { get; set; } = "{}";
+    public DateTime Updated { get; set; } = DateTime.UtcNow;
+}
+public class Credential : Owned
+{
+    public Guid Code { get; set; } = Guid.NewGuid();
+    public string Title { get; set; } = "";
+    public string Result { get; set; } = "";
+    public string Learner { get; set; } = "";
+    public bool Revoked
+    {
+        get; set;
+    }
+}
+public class MatchRoom : Owned
+{
+    public string Code { get; set; } = "";
+    public string Topic { get; set; } = "";
+    public int Capacity
+    {
+        get; set;
+    }
+    public int Seconds
+    {
+        get; set;
+    }
+    public int[] Items { get; set; } = [];
+    public DateTime? Start
+    {
+        get; set;
+    }
+    public bool Closed
+    {
+        get; set;
+    }
+}
+public class Player : Owned
+{
+    public int RoomId
+    {
+        get; set;
+    }
+    public string Alias { get; set; } = "";
+}
+public class Play : Owned
+{
+    public int RoomId
+    {
+        get; set;
+    }
+    public int Number
+    {
+        get; set;
+    }
+    public bool Correct
     {
         get; set;
     }

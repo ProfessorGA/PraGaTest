@@ -1,0 +1,1 @@
+{"name":"praga-mobile","private":true,"scripts":{"sync":"cap sync"},"dependencies":{"@capacitor/android":"^8.7.2","@capacitor/cli":"^8.7.2","@capacitor/core":"^8.7.2","@capacitor/ios":"^8.7.2"}}

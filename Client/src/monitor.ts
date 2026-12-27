@@ -239,7 +239,7 @@ export class Monitor {
       const title = this.person ? 'Learner ' + this.person.fullName : this.view + ' · ' + this.range;
       await request('admin/export', { title: type, route: this.person?.id || this.view });
       const records = [
-        ['PraGa Test V2.0', title],
+        ['PraGa Test V3.0', title],
         ['Period', this.person ? 'All time' : this.range],
         ...(this.person ? [] : this.rows(this.data.totals).map((x) => [x.key, x.value])),
         ...this.rows(this.a).map((x) => [x.key, x.value]),

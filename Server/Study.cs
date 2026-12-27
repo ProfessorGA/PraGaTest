@@ -9,10 +9,10 @@ public record Skill(int Id, string Name, int Importance, string Category, int? S
 public static class Scoring
 {
     public static int Weighted(int[] values, int[] weights) => (values.Zip(weights, (a, b) => a * b).Sum() / 100d).Round();
-    public static int Streak(IEnumerable<DateTime> times)
+    public static int Streak(IEnumerable<DateTime> times, string zone = "UTC")
     {
-        var dates = times.Select(x => x.Date).ToHashSet();
-        var date = DateTime.UtcNow.Date;
+        var dates = times.Select(x => Platform.Date(x, zone)).ToHashSet();
+        var date = Platform.Date(DateTime.UtcNow, zone);
         if (!dates.Contains(date))
             date = date.AddDays(-1);
         int count = 0;
@@ -143,7 +143,7 @@ public class Study(Db db, Mentor ai)
             answer = Keywords(good + " " + why);
             why = good + ". " + why;
         }
-        return new Item { Prompt = prompt, Answer = answer, Options = Shuffle(options).Json(), SkillId = skill.Id, Explanation = why, Format = format, Difficulty = difficulty, Source = "Editorial practice variant" };
+        return new Item { Prompt = prompt, Answer = answer, Options = Shuffle(options).Json(), SkillId = skill.Id, Explanation = why, Format = format, Difficulty = difficulty, Source = basis?.Source.StartsWith("https://") == true ? basis.Source : "Editorial practice variant" };
     }
     public async Task<int> Begin(string id, Start input)
     {
@@ -152,6 +152,16 @@ public class Study(Db db, Mentor ai)
         var rules = await db.Config(g.RoleId);
         Check(input.Count is >= 1 and <= 30 && input.Topic.Length <= 90 && input.Mode.Length is > 0 and < 70 && (input.Format == "Mixed" || Formats.Contains(input.Format)), "Invalid session settings.");
         var period = Period(input.Mode);
+        if (input.Mode == "Daily challenge")
+        {
+            var member = await db.Users.AsNoTracking().SingleAsync(x => x.Id == id);
+            var date = Platform.Date(DateTime.UtcNow, member.Zone);
+            period = "D" + date.ToString("yyyyMMdd");
+            var completed = await db.Sessions.Where(x => x.MemberId == id && x.Mode == "Daily challenge" && x.Submitted > DateTime.UtcNow.AddDays(-3)).Select(x => new { x.Id, x.Submitted }).ToListAsync();
+            var match = completed.FirstOrDefault(x => Platform.Date(x.Submitted!.Value, member.Zone) == date);
+            if (match != null)
+                return match.Id;
+        }
         if (period != "" && await db.Sessions.FirstOrDefaultAsync(a => a.MemberId == id && a.Period == period) is Attempt previous)
             return previous.Id;
         if (input.ActivityId != null)
@@ -268,7 +278,7 @@ public class Study(Db db, Mentor ai)
             }
             selected.Add(item!);
         }
-        var attempt = new Attempt { MemberId = id, GoalId = g.Id, Mode = input.Mode, Period = period == "" ? null : period, Limit = input.Timed ? count * 90 : 0, ActivityId = input.ActivityId };
+        var attempt = new Attempt { MemberId = id, GoalId = g.Id, Mode = input.Mode, Period = period == "" ? null : period, Limit = input.Timed && !daily ? count * 90 : 0, ActivityId = input.ActivityId };
         db.Add(attempt);
         foreach (var question in selected)
             db.Add(new Response { Attempt = attempt, Question = question });
@@ -336,6 +346,9 @@ public class Study(Db db, Mentor ai)
         var answers = await db.Answers.Include(x => x.Question).Where(x => x.AttemptId == key).ToListAsync();
         var rules = await db.Config(g.RoleId);
         var prior = await Skills(g);
+        if (a.Mode == "Daily challenge")
+            Check(answers.Count > 0 && answers.All(x => !string.IsNullOrWhiteSpace(x.Value)), "Answer every question to complete your challenge day.");
+        var zone = await db.Users.Where(x => x.Id == id).Select(x => x.Zone).SingleAsync();
         var evaluated = new List<(Response r, int score, string feedback)>();
         foreach (var r in answers)
         {
@@ -420,7 +433,7 @@ public class Study(Db db, Mentor ai)
                 Credit("Daily challenge", "daily", 20);
             if (!history.Any(x => x.Submitted >= today && x.Xp > 0))
             {
-                var days = Scoring.Streak(history.Where(x => x.Xp > 0).Append(a).Select(x => x.Submitted!.Value));
+                var days = Scoring.Streak(history.Where(x => x.Xp > 0).Append(a).Select(x => x.Submitted!.Value), zone);
                 if (days > 1)
                     Credit("Consistent learning", "streak", 2);
             }
@@ -437,7 +450,7 @@ public class Study(Db db, Mentor ai)
         a.Readiness = Scoring.Weighted(breakdown, rules.Weights);
         a.Interview = Scoring.Weighted(breakdown, [15, 10, 20, 5, 20, 30]);
         a.Consistency = (100d * history.Append(a).Where(x => x.Submitted >= today.AddDays(-6)).Select(x => x.Submitted!.Value.Date).Distinct().Count() / 7).Round();
-        int streak = Scoring.Streak(history.Append(a).Select(x => x.Submitted!.Value));
+        int streak = Scoring.Streak(history.Append(a).Select(x => x.Submitted!.Value), zone);
         var count = await db.Answers.CountAsync(x => x.Attempt!.MemberId == id && x.Attempt.Submitted != null);
         bool[] checks = [true, streak >= 7, a.Accuracy == 100, a.Practical >= 80, streak >= 3, skills.Any(s => s.Score >= 90), history.Count > 0 && history[0].Submitted < today.AddDays(-1), count >= 100, a.Readiness >= 85];
         var badges = await db.Catalog.Where(x => x.Kind == "Badge").OrderBy(x => x.Id).ToListAsync();
@@ -449,6 +462,11 @@ public class Study(Db db, Mentor ai)
             db.Add(new Award { MemberId = id, BadgeId = badge.Id });
             db.Add(new Notice { MemberId = id, Title = "Badge earned · " + badge.Name, Route = "achievements" });
         }
+        var previousResult = history.FirstOrDefault(x => x.GoalId == g.Id);
+        if (previousResult != null && a.Readiness > previousResult.Readiness)
+            db.Add(new Notice { MemberId = id, Title = $"Readiness improved by {a.Readiness - previousResult.Readiness} points", Route = "analytics" });
+        if (a.Xp > 0 && p.Public)
+            db.Add(new Notice { MemberId = id, Title = $"Leaderboard updated · +{a.Xp} XP", Route = "leaderboard" });
         await Plan(g, skills, adapt: true);
         await db.SaveChangesAsync();
         await tx.CommitAsync();

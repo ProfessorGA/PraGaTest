@@ -11,6 +11,7 @@
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.16" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
     <PackageReference Include="PdfPig" Version="0.1.13" />
+    <PackageReference Include="WebPush" Version="1.0.13" />
   </ItemGroup>
 </Project>
 

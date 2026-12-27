@@ -51,14 +51,15 @@ public static class Accounts
     public static async Task<IResult> Send(Member? member, bool reset, UserManager<Member> users, IConfiguration config, IWebHostEnvironment env)
     {
         Check(MailReady(config, env), "Email delivery is unavailable. Contact the administrator.");
-        var message = reset ? "If an account exists, a reset link is on its way." : "Check your email to verify your account.";
+        Check(reset, "Only password recovery is supported.");
+        var message = "If an account exists, a reset link is on its way.";
         if (member == null || member.Demo)
             return Results.Ok(new
             {
                 message
             });
-        var token = reset ? await users.GeneratePasswordResetTokenAsync(member) : await users.GenerateEmailConfirmationTokenAsync(member);
-        var route = (reset ? "reset" : "verify") + "?email=" + Uri.EscapeDataString(member.Email!) + "&token=" + Uri.EscapeDataString(token);
+        var token = await users.GeneratePasswordResetTokenAsync(member);
+        var route = "reset" + "?email=" + Uri.EscapeDataString(member.Email!) + "&token=" + Uri.EscapeDataString(token);
         if (env.IsDevelopment() && config.GetValue<bool>("LocalMail"))
             return Results.Ok(new
             {
@@ -66,7 +67,7 @@ public static class Accounts
                 route
             });
         var url = config["PublicUrl"]?.TrimEnd('/') + "/#/" + route;
-        var subject = reset ? "Reset your PraGa Test password" : "Verify your PraGa Test email";
+        var subject = "Reset your PraGa Test password";
         var body = "Open this private link to continue: " + url;
         if (!string.IsNullOrWhiteSpace(config["Mail:ApiKey"]))
         {
@@ -91,7 +92,7 @@ public static class Accounts
             Credentials = new NetworkCredential(config["Smtp:User"], config["Smtp:Password"]),
             EnableSsl = true
         };
-        await smtp.SendMailAsync(config["Smtp:From"]!, member.Email!, reset ? "Reset your PraGa Test password" : "Verify your PraGa Test email", "Open this private link to continue: " + url);
+        await smtp.SendMailAsync(config["Smtp:From"]!, member.Email!, "Reset your PraGa Test password", "Open this private link to continue: " + url);
         return Results.Ok(new
         {
             message
@@ -123,23 +124,23 @@ public static class Accounts
             var m = await users.FindByEmailAsync(email);
             if (action == "register")
             {
-                Check(m == null, "That email is registered. Sign in or request a new verification link.");
+                Check(m == null, "That email is registered. Sign in or reset your password.");
                 Check(input.Accept && input.FullName?.Trim().Length is >= 2 and <= 90 && input.Confirm == input.Password, "Enter your full name, confirm the password and accept the terms.");
-                Check(MailReady(cfg, env), "Email delivery is not configured yet. Registration is unavailable.");
                 m = new Member { Email = email, UserName = email, FullName = input.FullName!.Trim(), AcceptedAt = DateTime.UtcNow };
                 Ensure(await users.CreateAsync(m, input.Password));
-                return await Send(m, false, users, cfg, env);
+                return Results.Ok(new
+                {
+                    approval = m.Approval
+                });
             }
-            if (action == "forgot" || action == "resend")
+            if (action == "forgot")
                 return await Send(m, action == "forgot", users, cfg, env);
-            Check(m != null && !m.Suspended && !m.Demo, "Invalid credentials or link.");
+            Check(m != null && !m.Suspended && m.Approval != "Rejected" && !m.Demo, "Invalid credentials or link.");
             switch (action)
             {
-                case "verify":
-                    Ensure(await users.ConfirmEmailAsync(m!, input.Token));
-                    break;
                 case "reset":
                     Ensure(await users.ResetPasswordAsync(m!, input.Token, input.Password));
+                    await db.Files.Where(x => x.MemberId == m!.Id && x.Kind == "Recovery").ExecuteDeleteAsync();
                     await Sessions.Close(db, m!.Id, null, presence);
                     break;
                 case "login":
@@ -151,7 +152,7 @@ public static class Accounts
                         db.Add(new Visit { MemberId = m!.Id, Event = "Failed login", Address = Sessions.Mask(ctx) });
                         await db.SaveChangesAsync();
                     }
-                    Check(result.Succeeded, result.IsNotAllowed ? "Verify your email before signing in." : result.IsLockedOut ? "Account locked temporarily." : "Invalid email or password.");
+                    Check(result.Succeeded, result.IsLockedOut ? "Account locked temporarily." : "Invalid email or password.");
                     break;
                 default:
                     return Results.NotFound();
@@ -249,6 +250,7 @@ public static class Accounts
             {
                 Check(data.Password is { Length: <= 200 } && data.Token is { Length: <= 200 }, "Check password length.");
                 Ensure(await users.ChangePasswordAsync(m, data.Password, data.Token));
+                await db.Files.Where(x => x.MemberId == m.Id && x.Kind == "Recovery").ExecuteDeleteAsync();
                 await Sessions.Close(db, m.Id, null, presence);
                 await Sessions.Open(m, false, sign, db, ctx);
             }
@@ -258,12 +260,18 @@ public static class Accounts
         {
             var form = await request.ReadFormAsync();
             var file = form.Files.FirstOrDefault();
+            var document = form["document"] == "true";
             Check(file is { Length: > 0 and <= 5000000 }, "Select a PDF or DOCX up to 5 MB.");
             string content;
             try
             {
                 using var stream = file!.OpenReadStream();
-                if (Path.GetExtension(file.FileName).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
+                if (document && file.FileName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
+                {
+                    using var reader = new StreamReader(stream);
+                    content = await reader.ReadToEndAsync();
+                }
+                else if (Path.GetExtension(file.FileName).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
                 {
                     using var pdf = PdfDocument.Open(stream);
                     content = string.Join("\n", pdf.GetPages().Take(15).Select(p => p.Text));
@@ -282,6 +290,11 @@ public static class Accounts
             }
             catch { throw new InvalidInput("Could not read this document. Use an unencrypted text PDF or DOCX."); }
             Check(content.Trim().Length >= 10, "No readable text. Try a text-based document.");
+            if (document)
+                return Results.Ok(new
+                {
+                    text = content[..Math.Min(content.Length, 16000)]
+                });
             return Results.Ok(await mentor.ParseResume(content[..Math.Min(content.Length, 14000)], form["consent"] == "true"));
         }).RequireRateLimiting("generate");
     }

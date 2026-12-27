@@ -14,7 +14,7 @@ async function submit(page: Page) {
   await click(page, 'Submit answers');
   await expect(page.getByText('Answer review', { exact: true })).toBeVisible({ timeout: 12000 });
 }
-test('registration, verification, onboarding, assessment, review, lesson, practice, analytics, deletion', async ({
+test('registration, immediate access, onboarding, assessment, review, lesson, practice, analytics, deletion', async ({
   page,
 }) => {
   const email = 'qa-' + Date.now() + '@example.test',
@@ -26,12 +26,6 @@ test('registration, verification, onboarding, assessment, review, lesson, practi
   await page.locator('[name=confirm]').fill(password);
   await page.locator('[name=accept]').check();
   await click(page, 'Create account');
-  await click(page, 'Open verification link');
-  await click(page, 'Verify email');
-  await expect(page).toHaveURL(/login/);
-  await page.locator('[name=email]').fill(email);
-  await page.locator('[name=password]').fill(password);
-  await page.locator('form button.primary').click();
   await page.locator('[name=name]').fill('Taylor');
   await page.locator('[name=country]').fill('India');
   await page.locator('[name=location]').fill('Mumbai');
@@ -111,7 +105,14 @@ test('demo dashboard, responsive layout and daily challenge', async ({ page }) =
   }
   await click(page, 'Start challenge');
   await expect(page.getByText('Question 1 of 3')).toBeVisible();
-  await page.locator('.option').first().click();
+  for (let i = 0; i < 3; i++) {
+    await page.locator('button.number').nth(i).click();
+    if (await page.locator('.option').count()) await page.locator('.option').first().click();
+    else
+      await page
+        .locator('textarea')
+        .fill('Check the relevant evidence and compare the results with a documented baseline.');
+  }
   await submit(page);
   await page.goto('/#/dashboard');
   await click(page, 'View results');
@@ -260,7 +261,7 @@ test('concept lesson, privacy controls, and all practice modes', async ({ page }
   await click(page, 'Save preferences');
   await expect(page.getByText('Profile saved')).toBeVisible();
 });
-test('verification and reset tokens support sign-in only with the new password', async ({ page }) => {
+test('immediate login and reset tokens support sign-in only with the new password', async ({ page }) => {
   const email = 'reset-' + Date.now() + '@example.test';
   const password = 'Example!1New';
   const newPassword = 'Replaced!8New';
@@ -274,8 +275,9 @@ test('verification and reset tokens support sign-in only with the new password',
     })
   ).json();
   const token = (route: string) => new URLSearchParams(route.split('?')[1]).get('token');
-  expect((await api(page, 'auth/login', { email, password })).status()).toBe(400);
-  expect((await api(page, 'auth/verify', { email, token: token(result.route) })).ok()).toBe(true);
+  expect(result.approval).toBe('Pending Approval');
+  expect(result.route).toBeUndefined();
+  expect((await api(page, 'auth/login', { email, password })).status()).toBe(200);
   const reset = await (await api(page, 'auth/forgot', { email })).json();
   expect(
     (await api(page, 'auth/reset', { email, password: newPassword, token: token(reset.route) })).ok(),

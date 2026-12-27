@@ -13,7 +13,7 @@ var builder = WebApplication.CreateBuilder(args);
 var services = builder.Services;
 var config = builder.Configuration;
 if (int.TryParse(config["PORT"], out var port)) builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
-var connection = config.GetConnectionString("Forge") ?? "Host=localhost;Database=praga_v2";
+var connection = config.GetConnectionString("Forge") ?? "Host=localhost;Database=praga_v3";
 services.AddDbContext<Db>(o => o.UseNpgsql(connection));
 var protection = services.AddDataProtection().SetApplicationName("PraGa Test").PersistKeysToDbContext<Db>();
 if (!builder.Environment.IsDevelopment() && string.IsNullOrWhiteSpace(config["Protection:Certificate"])) throw new InvalidOperationException("Configure the data protection certificate.");
@@ -25,7 +25,7 @@ services.AddHealthChecks();
 services.AddCors(o => o.AddDefaultPolicy(p => { if (config["PublicUrl"] is string origin) p.WithOrigins(origin.TrimEnd('/')).WithHeaders("Content-Type", "X-Forge", "X-Requested-With", "X-SignalR-User-Agent").WithMethods("GET", "POST", "DELETE").AllowCredentials(); }));
 services.AddIdentity<Member, IdentityRole>(o =>
 {
-    o.SignIn.RequireConfirmedEmail = true;
+    o.SignIn.RequireConfirmedEmail = false;
     o.User.RequireUniqueEmail = true;
     o.Password.RequiredLength = 10;
     o.Lockout.MaxFailedAccessAttempts = 6;
@@ -125,7 +125,7 @@ app.UseStaticFiles();
 app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
-app.MapGet("/health", () => new { status = "ok", version = "V2.0" });
+app.MapGet("/health", () => new { status = "ok", version = "V3.0" });
 app.MapGet("/ready", async (Db db) => await db.Database.CanConnectAsync() && await db.Catalog.AnyAsync() ? Results.Ok(new { status = "ready", database = "connected" }) : Results.StatusCode(503));
 app.MapGroup("/api/auth").RequireRateLimiting("auth").AuthenticationRoutes();
 var api = app.MapGroup("/api").RequireAuthorization().RequireRateLimiting("api");
@@ -133,6 +133,9 @@ api.ProfileRoutes();
 api.LearningRoutes();
 api.AdminRoutes();
 api.SessionRoutes();
+Platform.Routes(app, api);
+Studio.Routes(api);
+Community.Map(app, api);
 api.MonitorRoutes();
 app.MapHub<BoardHub>("/board", o => { o.LongPolling.PollTimeout = TimeSpan.FromSeconds(12); o.CloseOnAuthenticationExpiration = true; }).RequireAuthorization();
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
@@ -152,6 +155,7 @@ using (var scope = app.Services.CreateScope())
             await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(5789421)");
             await Seed.Init(scope.ServiceProvider, db, config);
             await Curriculum.Install(db);
+            await Tracks.Install(db);
             await init.CommitAsync();
             break;
         }

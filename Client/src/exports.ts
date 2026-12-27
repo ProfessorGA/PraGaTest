@@ -57,6 +57,12 @@ export async function writeReport(type: string, rows: any[][]) {
     const pdf = await PDFDocument.create();
     for (let start = 0; start < rows.length; start += 32) {
       const p = pdf.addPage();
+      p.drawText(
+        '© ' +
+          new Date().getFullYear() +
+          ' PraGa Test. All rights reserved.    Powered by Alen Mathew Zachariah',
+        { x: 36, y: 20, size: 9 },
+      );
       p.drawText('PraGa Test  /  Administrator report', {
         x: 36,
         y: 793,

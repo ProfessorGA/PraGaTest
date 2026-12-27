@@ -11,7 +11,7 @@ if (!$env:ConnectionStrings__Forge -and (Test-Path '.runtime/pgpass.local')) {
             if ($LASTEXITCODE) { throw 'Local PostgreSQL failed to start' }
         }
     }
-    $env:ConnectionStrings__Forge = "Host=127.0.0.1;Port=55439;Username=praga;Password=$((Get-Content .runtime/pgpass.local -Raw).Trim());Database=praga_v2"
+    $env:ConnectionStrings__Forge = "Host=127.0.0.1;Port=55439;Username=praga;Password=$((Get-Content .runtime/pgpass.local -Raw).Trim());Database=praga_v3"
 }
 if (!$env:ConnectionStrings__Forge) { throw 'Set ConnectionStrings__Forge for a private development PostgreSQL database.' }
 . "$PSScriptRoot\DevAdmin.ps1"

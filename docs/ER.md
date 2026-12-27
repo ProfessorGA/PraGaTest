@@ -4,6 +4,13 @@ The [PostgreSQL deployment script](schema.sql) is generated from the EF Core mig
 
 ```mermaid
 erDiagram
+ AspNetUsers ||--o{ Files : owns
+ AspNetUsers ||--o{ Certificates : earns
+ AspNetUsers ||--o{ Rooms : hosts
+ Rooms ||--o{ Players : includes
+ Rooms ||--o{ Plays : records
+ AspNetUsers ||--o{ Players : joins
+ AspNetUsers ||--o{ Plays : answers
  AspNetUsers ||--o{ Logins : authenticates
  AspNetUsers ||--o{ Visits : records
  AspNetUsers ||--o{ Ledger : credits
@@ -64,3 +71,7 @@ erDiagram
 
 
 - Logins stores revocable device sessions and Visits records sign-in outcomes. Active SignalR connections are ephemeral. DataProtectionKeys stores the protected key ring. Logs records administrator actions and Usage holds provider metrics.
+
+## WorkspaceV3
+
+Approval and suspension are separate from EmailConfirmed. Files are keyed by owner, kind and item key. Recovery stores a password hash of a single-use code. Subscription and Recovery records are excluded from studio downloads. Certificates have unique public references. The wallet uses submitted XP less negative ledger transactions. Each reward can be claimed once per member. A room accepts one play per member per question number. Room scores never enter assessment evidence.

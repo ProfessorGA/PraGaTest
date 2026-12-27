@@ -1,0 +1,170 @@
+<section class="card stack">
+  <div class="between">
+    <h3>Skill Capability</h3>
+    <span class="pill">{{ total }} of {{ s.skills.length }} assessed</span>
+  </div>
+  <div class="vgrid">
+    <div class="wheel">
+      <svg viewBox="0 0 150 150" aria-label="Skill capability distribution">
+        @for (g of groups; track g.name) {
+          @if (g.width) {
+            <circle
+              tabindex="0"
+              role="button"
+              [attr.aria-label]="g.name"
+              cx="75"
+              cy="75"
+              r="56"
+              pathLength="100"
+              fill="none"
+              stroke-width="20"
+              [attr.stroke]="g.color"
+              [attr.stroke-dasharray]="g.width + ' ' + (100 - g.width)"
+              [attr.stroke-dashoffset]="-g.start"
+              transform="rotate(-90 75 75)"
+              (keydown.enter)="bucket = g"
+              (click)="bucket = g"
+            >
+              <title>{{ g.name }} · {{ g.items.length }}</title>
+            </circle>
+          }
+        }
+        <text x="75" y="75" text-anchor="middle" font-size="24" fill="currentColor">
+          {{ groups[0].items.length }}
+        </text>
+        <text text-anchor="middle" x="75" y="91" font-size="9" fill="currentColor">mastered</text>
+      </svg>
+    </div>
+    <div>
+      @for (g of groups; track g.name) {
+        <button class="line wide" (click)="bucket = g">
+          <i class="key-dot" [style.background]="g.color"></i>{{ g.name }} <small>{{ g.range }}</small>
+          <b class="end">{{ g.items.length }}</b>
+        </button>
+      }
+    </div>
+    <div>
+      <h4>Strongest skills</h4>
+      @for (x of best; track x.id) {
+        <button class="wide" (click)="select(x)">
+          <span class="between"
+            >{{ x.name }} <b>{{ x.score }}%</b></span
+          >
+          <div class="bar"><i [style.width.%]="x.score"></i></div>
+        </button>
+      } @empty {
+        <p>Complete an assessment to see demonstrated strengths.</p>
+      }
+    </div>
+  </div>
+  @if (bucket) {
+    <div class="chips">
+      <b>{{ bucket.name }}</b>
+      @for (x of bucket.items; track x.id) {
+        <button class="soft sm" (click)="select(x)">{{ x.name }}</button>
+      } @empty {
+        <small>No skills in this group</small>
+      }
+    </div>
+  }
+  <div class="chips">
+    <b>{{ groups[3].items.length + groups[4].items.length }} need attention</b> · Improvement areas
+    @for (x of areas; track x.id) {
+      <button class="outline sm" (click)="select(x)">{{ x.name }} · {{ x.score }}%</button>
+    }
+  </div>
+  @if (selected) {
+    <div class="callout stack">
+      <div class="between">
+        <h3>{{ selected.name }}</h3>
+        <button class="text" (click)="selected = null">Close</button>
+      </div>
+      @if (history.length) {
+        <p>
+          {{ history.at(-1).score - history[0].score }} points since the first attempt ·
+          {{ math.max(0, s.bands[0] - selected.score) }} points to expert
+        </p>
+        @for (h of history; track h.id) {
+          <a class="line" [href]="'#/session/' + h.attemptId"
+            >{{ h.date | date }} · {{ h.mode }}<b class="end">{{ h.score }}%</b></a
+          >
+        }
+      }
+      <p>
+        {{
+          selected.score == null
+            ? 'Start with a baseline assessment.'
+            : selected.score < s.bands[2]
+              ? 'Review the lesson and retry missed questions.'
+              : 'Apply this skill in a practical assignment.'
+        }}
+      </p>
+      <a [href]="'#/lesson/' + selected.id">Open learning activities →</a>
+    </div>
+  }
+</section>
+@if (full) {
+  <section class="card stack">
+    <div class="between">
+      <h3>Personal trends</h3>
+      <select [(ngModel)]="metric" (change)="chart()">
+        @for (m of metrics; track m) {
+          <option>{{ m }}</option>
+        }
+      </select>
+    </div>
+    @if (trend.length) {
+      <svg class="trend" viewBox="0 0 500 154">
+        <polygon [attr.points]="'12,146 ' + points + ' ' + trend.at(-1).x + ',146'" fill="var(--tint)" />
+        <polyline [attr.points]="points" fill="none" stroke="var(--accent)" stroke-width="3" />
+        @for (t of trend; track t.day) {
+          <circle tabindex="0" [attr.cx]="t.x" [attr.cy]="t.y" r="5" fill="var(--accent)">
+            <title>{{ t.day }} · {{ t.score }}</title>
+          </circle>
+        }
+      </svg>
+      <div class="between">
+        <small>{{ trend[0].day }} · {{ trend[0].score }}</small
+        ><b>{{ trend.at(-1).score - trend[0].score }} change</b
+        ><small>{{ trend.at(-1).day }} · {{ trend.at(-1).score }}</small>
+      </div>
+    }
+    <div class="vgrid">
+      <div>
+        <h4>Target coverage · {{ coverage }}%</h4>
+        <div class="bar"><i [style.width.%]="coverage"></i></div>
+        <p>Proficient or better across required skills</p>
+        @if (best.length >= 3) {
+          <svg viewBox="0 0 200 200" class="miniRadar">
+            <circle cx="100" cy="100" r="88" stroke="var(--line)" fill="none" />
+            <polygon [attr.points]="radar" fill="var(--tint)" stroke="var(--accent)" /></svg
+          ><small>Strongest skills, clockwise from top</small>
+        }
+      </div>
+      <div>
+        <h4>{{ sum }} minutes · {{ records.length }} assessments</h4>
+        <p>Retention · {{ retention }}</p>
+        <div class="heat">
+          @for (d of heat; track d.day) {
+            <i
+              class="has"
+              [style.opacity]="d.count ? 0.65 : 0.13"
+              [title]="d.day + ' · ' + d.count + ' sessions'"
+            ></i>
+          }
+        </div>
+        <small>Study activity over 35 days</small>
+      </div>
+      <div>
+        <h4>Frequently missed topics</h4>
+        @for (t of topics; track t.id) {
+          <button class="line wide" (click)="select(t)">
+            {{ t.name }} <b class="end">{{ t.errors }}</b>
+          </button>
+        } @empty {
+          <p>No missed topics recorded.</p>
+        }
+      </div>
+    </div>
+  </section>
+}

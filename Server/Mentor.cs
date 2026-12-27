@@ -12,12 +12,13 @@ public record Resume(string Name, double Years, string Responsibilities, string 
 public record Generated(int SkillId, string Prompt, string Format, string[] Options, string Answer, string Explanation, string Source, string Difficulty);
 public record Decision(int[] Scores, string Feedback);
 public record Lesson(string Introduction, string[] Concepts, string Example, string Mistake, string Exercise, string Interview, string Answer);
-public record Reference(string Title, string Url, string Date, string Summary);
+public record Reference(string Title, string Url, string Date, string Summary, string? Company = null, string? Location = null, decimal? Min = null, decimal? Max = null);
 public record Need(string Skill, string Category, int Importance);
 public class Mentor(Db db, IHttpClientFactory factory, IConfiguration config, ILogger<Mentor> log)
 {
     public record Advice(string Summary, string[] Recommendations);
     public Task<Advice?> Insight(object metrics) => Ask<Advice>("Analytics", "Return JSON summary and recommendations (array of short strings). Use only the supplied aggregate metrics. Include sample size and confidence. Never infer causes, identities or unmeasured facts.", metrics, x => x.Summary.Length > 5 && x.Recommendations.Length is > 0 and <= 10, false);
+    public Task<Guidance?> Coach(string task, object input) => Ask<Guidance>("Studio", task + " Never provide medical advice, diagnostic steps or licensing assessments. Use fictional examples only. No invented credentials or employer information. Unknown skills are unassessed. Return JSON summary (string), suggestions (string array), questions (string array), followUp (optional string), score (optional integer), revision (optional string).", input, x => x.Summary is { Length: > 0 and < 6000 } && x.Suggestions is { Length: <= 20 } && x.Questions is { Length: <= 20 } && (x.Score == null || x.Score is >= 0 and <= 100), false);
     public bool Available => !string.IsNullOrWhiteSpace(config["AI:Key"]);
     public bool Jobs => !string.IsNullOrWhiteSpace(config["Jobs:Key"]) && !string.IsNullOrWhiteSpace(config["Jobs:Id"]);
     public bool Sandbox => config["Judge:Url"]?.StartsWith("https://") == true;
@@ -108,7 +109,11 @@ public class Mentor(Db db, IHttpClientFactory factory, IConfiguration config, IL
         try
         {
             var raw = await Client().GetFromJsonAsync<JsonElement>(url);
-            var refs = raw.GetProperty("results").EnumerateArray().Select(x => new Reference(x.GetProperty("title").GetString()!, x.GetProperty("redirect_url").GetString()!, x.GetProperty("created").GetString()!, x.GetProperty("description").GetString()!)).Where(x => x.Url.StartsWith("https://")).ToList();
+            var refs = raw.GetProperty("results").EnumerateArray().Select(x => new Reference(x.GetProperty("title").GetString()!, x.GetProperty("redirect_url").GetString()!, x.GetProperty("created").GetString()!, x.GetProperty("description").GetString()!,
+            x.TryGetProperty("company", out var co) && co.TryGetProperty("display_name", out var cn) ? cn.GetString() : null,
+            x.TryGetProperty("location", out var loc) && loc.TryGetProperty("display_name", out var ln) ? ln.GetString() : null,
+            x.TryGetProperty("salary_min", out var lo) && lo.TryGetDecimal(out var min) ? min : null,
+            x.TryGetProperty("salary_max", out var hi) && hi.TryGetDecimal(out var max) ? max : null)).Where(x => x.Url.StartsWith("https://")).ToList();
             if (refs.Count == 0)
                 return;
             var skills = await db.Catalog.Where(e => e.Enabled && e.Kind == "Skill").ToListAsync();
@@ -303,9 +308,8 @@ public class Refresh(IServiceScopeFactory scopes, ILogger<Refresh> log, Presence
                     }
                 }
                 var today = DateTime.UtcNow.Date;
-                var ids = await db.Profiles.Where(p => p.Reminders && !p.Member!.Demo && !db.Notifications.Any(n => n.MemberId == p.MemberId && n.Created >= today && n.Route == "daily")).Select(p => p.MemberId).ToListAsync(stop);
-                db.AddRange(ids.Select(id => new Notice { MemberId = id, Title = "Your daily challenge is ready", Route = "daily" }));
-                await db.SaveChangesAsync(stop);
+                await Reminders.Tick(db, scope.ServiceProvider.GetRequiredService<IConfiguration>(), stop);
+                await db.Rooms.Where(x => x.Created < today.AddDays(-2)).ExecuteDeleteAsync(stop);
                 var prune = today.AddDays(-90);
                 await db.Logins.Where(x => x.Expires < prune).ExecuteDeleteAsync(stop);
                 await db.Visits.Where(x => x.Created < prune).ExecuteDeleteAsync(stop);

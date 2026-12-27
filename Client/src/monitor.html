@@ -53,7 +53,7 @@
           <h2>{{ person.fullName }}</h2>
           <p>
             {{ person.email }} ·
-            {{ person.suspended ? 'Suspended' : person.emailConfirmed ? 'Verified' : 'Unverified' }}
+            {{ person.suspended ? 'Suspended' : person.approval }}
           </p>
         </div>
         <div class="chips">
@@ -242,7 +242,7 @@
                 <p>{{ u.email }}</p>
                 <small>{{ u.id }}</small>
               </td>
-              <td>{{ u.suspended ? 'Suspended' : u.emailConfirmed ? 'Verified' : 'Unverified' }}</td>
+              <td>{{ u.suspended ? 'Suspended' : u.approval }}</td>
               <td>
                 <span class="pill" [class.success]="u.status === 'Online'">{{ u.status }}</span>
                 <p>{{ u.devices ? 'Logged in' : 'Signed out' }}</p>

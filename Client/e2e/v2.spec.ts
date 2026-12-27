@@ -15,7 +15,7 @@ test.beforeEach(async ({ baseURL, request }) => {
   expect(new URL(baseURL!).hostname).toBe('localhost');
   expect((await get(request, 'auth/status')).demo).toBeTruthy();
 });
-test('verified learners, monitoring, device revocation and private ranking', async ({
+test('pending learners, monitoring, device revocation and private ranking', async ({
   browser,
   baseURL,
   page,
@@ -49,14 +49,8 @@ test('verified learners, monitoring, device revocation and private ranking', asy
   const detail = () => get(admin, 'admin/person/' + id);
   expect((await report()).totals.registered).toEqual(initial.totals.registered + 1);
   expect((await detail()).profile).toBeNull();
-  expect(
-    (
-      await post(a, 'auth/verify', {
-        ...person,
-        token: new URLSearchParams(mail.route.split('?')[1]).get('token'),
-      })
-    ).ok(),
-  ).toBeTruthy();
+  expect(mail.approval).toBe('Pending Approval');
+  expect(mail.route).toBeUndefined();
   for (const actor of [a, b]) expect((await post(actor, 'auth/login', person)).status()).toBe(200);
   try {
     expect((await a.get('/api/' + path)).status()).toBe(403);
@@ -187,9 +181,9 @@ test('administrator reports download as readable workbooks, CSV and PDF', async 
     await page.locator('praga-monitor').getByRole('button', { name, exact: true }).click();
     const bytes = await readFile(await (await dl).path());
     if (name === 'Excel')
-      expect(strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml'])).toContain('PraGa Test V2.0');
+      expect(strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml'])).toContain('PraGa Test V3.0');
     if (name === 'PDF') expect((await PDFDocument.load(bytes)).getPageCount()).toBeGreaterThan(0);
-    if (name === 'CSV') expect(bytes.toString()).toContain('PraGa Test V2.0');
+    if (name === 'CSV') expect(bytes.toString()).toContain('PraGa Test V3.0');
   }
   await page.locator('.admin nav').getByText('AI analytics', { exact: true }).click();
   await expect(page.locator('praga-monitor button').first()).toBeEnabled();

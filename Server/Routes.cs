@@ -21,7 +21,7 @@ public static class Routes
             var profile = await db.Profiles.AsNoTracking().SingleOrDefaultAsync(x => x.MemberId == id);
             var goals = await db.Goals.Where(x => x.MemberId == id).OrderByDescending(x => x.Id).ToListAsync();
             var active = goals.Find(x => x.Active);
-            var cat = await db.Catalog.AsNoTracking().Where(x => x.Kind != "Settings").OrderBy(x => x.Id).ToListAsync();
+            var cat = await db.Catalog.AsNoTracking().Where(x => x.Kind != "Settings" && x.Kind != "Policy" && x.Kind != "Release").OrderBy(x => x.Id).ToListAsync();
             var skills = active == null ? [] : await study.Skills(active);
             var plan = active == null ? [] : await study.Plan(active, skills);
             var sessions = await db.Sessions.AsNoTracking().Where(x => x.MemberId == id).OrderByDescending(x => x.Submitted ?? x.Created).ThenByDescending(x => x.Id).Take(250).ToListAsync();
@@ -30,14 +30,29 @@ public static class Routes
             var rules = await db.Config(active?.RoleId);
             var market = active == null ? null : await db.MarketHistory.Where(x => x.GoalId == active.Id).OrderByDescending(x => x.Id).FirstOrDefaultAsync();
             var scores = await db.Scores.Where(x => completed.Contains(x.AttemptId)).ToListAsync();
-            var stats = await db.Answers.Where(x => completed.Contains(x.AttemptId)).Select(x => new { x.AttemptId, x.Question.SkillId, x.Score, x.Question.Difficulty, x.Question.Format }).ToListAsync();
+            var stats = await db.Answers.Where(x => completed.Contains(x.AttemptId)).Select(x => new { x.AttemptId, x.ItemId, x.Question.SkillId, x.Score, x.Question.Difficulty, x.Question.Format }).ToListAsync();
+            var preferences = await db.Files.AsNoTracking().Where(x => x.MemberId == id && (x.Kind == "Preferences" || x.Kind == "Job") && x.Key == "main").ToListAsync();
+            var prefs = (preferences.FirstOrDefault(x => x.Kind == "Preferences")?.Data ?? "{}").As<System.Text.Json.JsonElement>();
+            var messages = await db.Notifications.Where(x => x.MemberId == id).OrderByDescending(x => x.Id).Take(60).ToListAsync();
             var board = await Rankings(db, id, "Global", "All time");
             return Results.Ok(new
             {
+                requirements = await db.Requirements.AsNoTracking().Where(x => x.ResearchId == null).ToListAsync(),
+                preferences = preferences.FirstOrDefault(x => x.Kind == "Preferences")?.Data,
+                job = preferences.FirstOrDefault(x => x.Kind == "Job")?.Data,
+                rewards = await db.Ledger.Where(x => x.MemberId == id && x.Amount < 0).Select(x => x.Type).ToListAsync(),
                 member.Email,
                 member.FullName,
                 member.Draft,
                 member.Demo,
+                member.Approval,
+                member.EmailConfirmed,
+                member.Tier,
+                member.Zone,
+                policy = (await Platform.Policy(db)).For(member.Tier),
+                rules.Bands,
+                rules.Languages,
+                week = await Platform.Progress(db, member),
                 profile,
                 goals,
                 active,
@@ -53,13 +68,13 @@ public static class Routes
                 jobs = mentor.Jobs && rules.Market,
                 mentor.Sandbox,
                 claims = await db.Claims.Where(x => x.MemberId == id).ToListAsync(),
-                daily = Study.Period("Daily challenge"),
+                daily = "D" + Platform.Date(DateTime.UtcNow, member.Zone).ToString("yyyyMMdd"),
                 weekly = Study.Period("Weekly assessment"),
-                streak = Scoring.Streak(history.Select(x => x.Submitted!.Value)),
+                streak = Scoring.Streak(history.Select(x => x.Submitted!.Value), member.Zone),
                 xp = await db.Sessions.Where(x => x.MemberId == id).SumAsync(x => x.Xp),
                 pins = await db.Bookmarks.Where(x => x.MemberId == id).Select(x => x.EntryId).ToListAsync(),
                 awards = await db.Awards.Where(x => x.MemberId == id).ToListAsync(),
-                notices = await db.Notifications.Where(x => x.MemberId == id).OrderByDescending(x => x.Id).Take(60).ToListAsync(),
+                notices = messages.Where(x => Reminders.Permitted(prefs, Reminders.Category(x.Title))),
                 dailyCount = rules.Daily,
                 rules.Weights,
                 weeklyCount = rules.Knowledge + rules.Scenarios + rules.Practical
@@ -141,7 +156,7 @@ public static class Routes
         var today = DateTime.UtcNow.Date;
         var start = period == "Weekly" ? today.AddDays(-(((int)today.DayOfWeek + 6) % 7)) : period == "Monthly" ? today.AddDays(1 - today.Day) : DateTime.UnixEpoch;
         var names = await db.Catalog.ToDictionaryAsync(x => x.Id, x => x.Name);
-        var members = await (from p in db.Profiles join g in db.Goals on p.MemberId equals g.MemberId where g.Active && ((p.Public && !p.Member!.Demo && !p.Member.Suspended && !demo) || (demo && p.MemberId == id)) select new { p.MemberId, p.Alias, p.Picture, p.IndustryId, p.ProfessionId, g.RoleId, badges = db.Awards.Count(x => x.MemberId == p.MemberId) }).ToListAsync();
+        var members = await (from p in db.Profiles join g in db.Goals on p.MemberId equals g.MemberId where g.Active && ((p.Public && !p.Member!.Demo && !p.Member.Suspended && p.Member.Approval != "Rejected" && !demo) || (demo && p.MemberId == id)) select new { p.MemberId, p.Alias, p.Picture, p.IndustryId, p.ProfessionId, g.RoleId, badges = db.Awards.Count(x => x.MemberId == p.MemberId) }).ToListAsync();
         var rows = new List<Ranking>();
         var ids = members.Select(m => m.MemberId).ToArray();
         var attempts = await db.Sessions.Where(a => ids.Contains(a.MemberId) && a.Submitted >= start).Select(a => new { a.MemberId, a.Submitted, a.Xp, a.Accuracy }).ToListAsync();
@@ -192,7 +207,7 @@ public static class Routes
             total = await db.Users.CountAsync(x => !x.Demo),
             sessions = await db.Sessions.CountAsync(x => x.Submitted != null && !x.Member!.Demo),
             mean = await db.Sessions.Where(x => x.Submitted != null && !x.Member!.Demo).AverageAsync(x => (double?)x.Accuracy),
-            catalog = await db.Catalog.Where(x => x.Kind != "Settings").ToListAsync(),
+            catalog = await db.Catalog.Where(x => x.Kind != "Settings" && x.Kind != "Policy" && x.Kind != "Release").ToListAsync(),
             requirements = await db.Requirements.Where(x => x.ResearchId == null).ToListAsync(),
             questions = await db.Questions.Where(x => x.OwnerId == null || db.Users.Any(m => m.Id == x.OwnerId && !m.Demo)).OrderByDescending(x => x.Id).Take(500).ToListAsync(),
             issues = await db.Reports.Where(x => !x.Member!.Demo).OrderByDescending(x => x.Id).Take(100).ToListAsync(),
@@ -213,6 +228,7 @@ public static class Routes
                 case "member":
                     var m = await users.FindByIdAsync(entityId) ?? throw new InvalidInput("Account unavailable.");
                     Check(!m.Demo && m.Id != user.Uid() && !await users.IsInRoleAsync(m, "Admin"), "Protected account.");
+                    Check(m.Approval != "Rejected", "Use Account approvals to reactivate a rejected account.");
                     m.Suspended = !m.Suspended;
                     await users.UpdateSecurityStampAsync(m);
                     if (m.Suspended)
@@ -220,7 +236,11 @@ public static class Routes
                     break;
                 case "entry":
                     var e = raw.As<Entry>();
-                    Check(e.Name.Trim().Length is >= 1 and <= 110 && new[] { "Industry", "Profession", "Role", "Level", "Skill", "Badge", "Article", "Concept" }.Contains(e.Kind), "Invalid catalog entry.");
+                    Check(e.Name.Trim().Length is >= 1 and <= 110 && new[] { "Industry", "Profession", "Role", "Level", "Skill", "Badge", "Article", "Concept", "Reward" }.Contains(e.Kind), "Invalid catalog entry.");
+                    if (e.Id != 0)
+                        Check(await db.Catalog.AnyAsync(x => x.Id == e.Id && x.Kind == e.Kind), "Entry type cannot change.");
+                    if (e.Kind == "Reward")
+                        Check(int.TryParse(e.Details, out int price) && price is > 0 and <= 100000, "Enter the XP price as details.");
                     if (e.Id == 0)
                         db.Add(e);
                     else
@@ -266,6 +286,7 @@ public static class Routes
                     break;
                 case "settings":
                     var rules = raw.As<Rules>();
+                    Check(rules.Bands is { Length: 4 } && rules.Bands.SequenceEqual(rules.Bands.Distinct().OrderDescending()) && rules.Bands.All(n => n > 0 && n <= 100) && rules.Languages is { Length: > 0 and <= 25 } && rules.Languages.All(x => x.Length is > 0 and < 50), "Choose four descending thresholds and valid languages.");
                     Check(rules.IdleMinutes is >= 1 and <= 60 && rules.TokensPerDay >= 0 && rules.Daily is >= 3 and <= 5 && rules.Knowledge is > 0 and <= 25 && rules.Practical is >= 1 and <= 5 && rules.Scenarios is >= 1 and <= 10 && rules.Weights.Length == 6 && rules.Rubric.Length == 7 && rules.Rubric.All(n => n >= 0) && rules.Rubric.Sum() == 100 && rules.Weights.All(n => n >= 0) && rules.Weights.Sum() == 100 && rules.Tasks is >= 1 and <= 4 && rules.XpCap is >= 0 and <= 2000 && rules.RefreshHours >= 1, "Check ranges and ensure both weight groups total 100.");
                     var role = data.TryGetProperty("role", out var v) && v.GetInt32() > 0 ? v.GetInt32() : (int?)null;
                     var entry = await db.Catalog.FirstOrDefaultAsync(x => x.Kind == "Settings" && x.ParentId == role);

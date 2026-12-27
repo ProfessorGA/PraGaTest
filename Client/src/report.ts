@@ -39,7 +39,16 @@ export async function progressReport(
     text(goal, 40, 118, 13, 600);
     text(filter, 40, 139, 10, 500, muted);
     box(40, 790, 515, 1, '#e6e8ef');
-    text('Generated ' + new Date().toLocaleDateString() + '   /   PraGa Test', 40, 810, 9, 500, muted);
+    text(
+      '© ' +
+        new Date().getFullYear() +
+        ' PraGa Test. All rights reserved.    Powered by Alen Mathew Zachariah',
+      40,
+      810,
+      9,
+      500,
+      muted,
+    );
     text('Page ' + (pdf.getPageCount() + 1), 511, 810, 9, 500, muted);
   }
   async function commit() {

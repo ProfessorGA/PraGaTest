@@ -33,15 +33,15 @@ public class Presence
     public void SignOut(string id, Guid? reference = null)
     {
         foreach (var (key, row) in tabs)
-        if (row.User == id && (reference == null || row.Login == reference))
-            Remove(key);
+            if (row.User == id && (reference == null || row.Login == reference))
+                Remove(key);
     }
     public PresenceRow[] Active()
     {
         var cutoff = DateTime.UtcNow.AddSeconds(-75);
         foreach (var pair in tabs)
-        if (pair.Value.Heartbeat < cutoff)
-            tabs.TryRemove(pair);
+            if (pair.Value.Heartbeat < cutoff)
+                tabs.TryRemove(pair);
         return tabs.Values.ToArray();
     }
 }
@@ -125,7 +125,7 @@ public static class Sessions
         var stamp = u.FindFirstValue("stamp");
         var now = DateTime.UtcNow;
         var demo = c.HttpContext.RequestServices.GetRequiredService<IConfiguration>().IsDemo(c.HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>());
-        if (!await db.Logins.AsNoTracking().AnyAsync(x => x.Reference == reference && x.MemberId == id && x.Revoked == null && x.Expires > now && x.Member!.SecurityStamp == stamp && !x.Member.Suspended && (!x.Member.Demo || demo)))
+        if (!await db.Logins.AsNoTracking().AnyAsync(x => x.Reference == reference && x.MemberId == id && x.Revoked == null && x.Expires > now && x.Member!.SecurityStamp == stamp && !x.Member.Suspended && x.Member.Approval != "Rejected" && (!x.Member.Demo || demo)))
             c.RejectPrincipal();
     }
     public static async Task Close(Db db, string id, Guid? reference, Presence presence)

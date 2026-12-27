@@ -1,3 +1,6 @@
+import { Studio } from './studio';
+import { translateNav } from './languages';
+import { Capability } from './capability';
 import { device } from './device';
 import { HttpTransportType } from '@microsoft/signalr';
 import {
@@ -198,6 +201,16 @@ const sections = [
     ],
   },
   {
+    label: 'Career',
+    items: [
+      ['career', 'Career Intelligence', 'compass'],
+      ['jobs', 'Job analysis', 'briefcase-business'],
+      ['interviews', 'Interview preparation', 'users'],
+      ['resume', 'Resume builder', 'file-text'],
+      ['code', 'Coding workspace', 'braces'],
+    ],
+  },
+  {
     label: 'Progress',
     items: [
       ['analytics', 'Analytics', 'chart-no-axes-combined'],
@@ -212,11 +225,16 @@ const sections = [
     items: [
       ['hub', 'Knowledge hub', 'newspaper'],
       ['bookmarks', 'Bookmarks', 'bookmark'],
+      ['notes', 'Study notes', 'notebook-tabs'],
+      ['communication', 'Communication', 'send'],
+      ['rooms', 'Challenges', 'gamepad-2'],
+      ['wallet', 'Rewards', 'award'],
     ],
   },
 ];
 const pages: Record<string, string> = {
   ...Object.fromEntries(sections.flatMap((x) => x.items.map((it) => [it[0], it[1]]))),
+  preferences: 'Language and notifications',
   profile: 'My profile',
   market: 'Market analysis',
   daily: 'Daily challenge',
@@ -268,7 +286,7 @@ const blank = () => ({
 @Component({
   selector: 'forge-root',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule, Admin],
+  imports: [CommonModule, FormsModule, LucideAngularModule, Admin, Capability, Studio],
   templateUrl: './app.html',
   encapsulation: ViewEncapsulation.None,
 })
@@ -428,6 +446,17 @@ class App {
   constructor(private cd: ChangeDetectorRef) {}
   async ngOnInit() {
     this.theme(false);
+    if (location.pathname.startsWith('/certificate/')) {
+      try {
+        this.certificate = await request(
+          'certificate/' + encodeURIComponent(location.pathname.split('/')[2]),
+        );
+      } catch {
+        this.certificate = { invalid: true };
+      }
+      this.ready = true;
+      return;
+    }
     await this.run(async () => {
       this.auth = await request('auth/status');
       if (
@@ -482,9 +511,12 @@ class App {
     this.query = '';
     this.shown = 10;
     this.mail = null;
+    this.recovery = '';
     const [path, q] = (location.hash.slice(2) || location.pathname.slice(1)).split('?');
     this.shownPassword = false;
     const [page, k, a] = path.split('/');
+    if (page === 'rooms' && k) sessionStorage.setItem('invite', k);
+    this.translated = '';
     this.param = +k || 0;
     this.extra = +a || 0;
     const params = new URLSearchParams(q);
@@ -494,8 +526,7 @@ class App {
       password: '',
       remember: false,
     };
-    if (['home', 'register', 'login', 'forgot', 'reset', 'verify', 'resend'].includes(page))
-      this.route = page;
+    if (['home', 'register', 'login', 'forgot', 'reset', 'recover'].includes(page)) this.route = page;
     else if (!this.auth.signedIn)
       this.route = page || localStorage.getItem('loggedout') ? 'login' : 'register';
     else if (page === 'admin' && this.auth.admin) this.route = 'admin';
@@ -555,6 +586,19 @@ class App {
   }
   async sync() {
     this.s = await request('state');
+    this.preferences = JSON.parse(this.s.preferences || '{}');
+    this.upcoming = JSON.parse(this.s.job || '{}');
+    this.language = this.preferences.language || this.s.profile?.language || 'English';
+    document.documentElement.classList.toggle('midnight', this.s.rewards?.includes('Midnight theme'));
+    if (this.upcoming.date)
+      this.countdown = Math.ceil(
+        (Date.parse(this.upcoming.date) -
+          Date.parse(new Intl.DateTimeFormat('sv-SE', { timeZone: this.s.zone }).format(new Date()))) /
+          86400000,
+      );
+    if (window.matchMedia('(display-mode: standalone)').matches && !this.s.demo)
+      request('file', { kind: 'Install', key: 'main', data: { standalone: true } }).catch(() => {});
+
     this.entries = Object.fromEntries(this.s.cat.map((e: any) => [e.id, e]));
     this.records = this.s.sessions.filter((x: any) => x.submitted && x.goalId === this.s.active?.id);
     this.latest = this.records[0];
@@ -565,7 +609,13 @@ class App {
         .withUrl('/board', { transport: HttpTransportType.LongPolling })
         .withAutomaticReconnect()
         .build();
-      this.connection.on('changed', () => this.loadBoard());
+      this.connection.on('changed', () => {
+        if (this.route === 'leaderboard') this.loadBoard();
+      });
+      this.connection.on('roomChanged', (code: string) =>
+        window.dispatchEvent(new CustomEvent('matchchanged', { detail: code })),
+      );
+      this.connection.on('accountChanged', () => this.run(() => this.sync()));
       this.connection.onreconnected(() => (this.live = true));
       this.connection.onclose(async () => {
         this.live = false;
@@ -600,16 +650,101 @@ class App {
   demo(n: number) {
     this.run(() => this.loginDemo(n));
   }
+  @HostListener('window:update-ready') updateReady() {
+    this.toast('Update available. Refresh after saving your work.');
+  }
+  upcoming: any = {};
+  countdown = 0;
+  preferences: any = {};
+  language = 'English';
+  translateNav = translateNav;
+  translated = '';
+  certificate: any = null;
+  saveQuestion(q: any) {
+    this.run(async () => {
+      await request('file', {
+        kind: 'Bookmark',
+        key: String(q.itemId),
+        data: { prompt: q.prompt, explanation: q.explanation, missed: q.score < 70 },
+      });
+      this.toast('Saved to study notes');
+    });
+  }
+  translateReview(x: any) {
+    if (x.translation) {
+      x.translation = '';
+      return;
+    }
+    this.run(async () => {
+      const r = await request('coach', { kind: 'Translate', text: x.explanation, language: this.language });
+      x.translation = r.revision || r.summary;
+    });
+  }
+  translate(text: string) {
+    if (this.translated) {
+      this.translated = '';
+      return;
+    }
+    this.run(async () => {
+      const r = await request('coach', { kind: 'Translate', text, language: this.language });
+      this.translated = r.revision || r.summary;
+    });
+  }
+  year = new Date().getFullYear();
+  zones = ['UTC', ...((Intl as any).supportedValuesOf?.('timeZone') || [])];
+  recovery = '';
+  installPrompt: any;
+  @HostListener('window:beforeinstallprompt', ['$event']) captureInstall(e: Event) {
+    e.preventDefault();
+    this.installPrompt = e;
+  }
+  async install() {
+    if (this.installPrompt) {
+      await this.installPrompt.prompt();
+      this.installPrompt = null;
+    } else
+      window.alert(
+        'On iPhone or iPad open Safari, tap Share and choose Add to Home Screen. On desktop or Android use Install app in the browser menu.',
+      );
+  }
+  makeRecovery(input: HTMLInputElement) {
+    this.run(async () => {
+      this.recovery = (await request('recovery-code', { email: 'recovery', password: input.value })).code;
+      input.value = '';
+    });
+  }
+  setZone() {
+    this.run(async () => {
+      await request('zone', { title: this.s.zone, route: '' });
+      await this.sync();
+      this.toast('Time zone updated');
+    });
+  }
+  get medical() {
+    return (
+      this.s?.profile &&
+      (this.name(this.s.profile.industryId) === 'Medical and Healthcare' ||
+        this.name(this.entries[this.entries[this.s.active?.roleId]?.parentId]?.parentId) ===
+          'Medical and Healthcare')
+    );
+  }
   authAction() {
     this.run(async () => {
       const result = await request('auth/' + this.route, this.form);
-      if (this.route === 'login') {
+      if (this.route === 'register') {
+        await request('auth/login', { email: this.form.email, password: this.form.password });
+        await request('zone', {
+          title: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+          route: '',
+        });
+      }
+      if (this.route === 'login' || this.route === 'register') {
         localStorage.removeItem('loggedout');
         this.auth = await request('auth/status');
         await this.sync();
         this.go(this.auth.admin ? 'admin' : this.s.profile ? 'dashboard' : 'onboarding');
-      } else if (['reset', 'verify'].includes(this.route)) {
-        this.toast(this.route === 'verify' ? 'Email verified. Sign in to continue.' : 'Password updated.');
+      } else if (['reset', 'recover'].includes(this.route)) {
+        this.toast('Password updated.');
         this.go('login');
       } else this.mail = result;
     });
@@ -629,6 +764,8 @@ class App {
     this.step = Math.min(this.param || 1, 5);
     this.profile = { ...blank(), name: this.s.fullName || '', ...this.s.profile };
     this.goal = { minutes: 30, days: 30, location: 'Remote', ...this.s.active };
+    if (this.route === 'onboarding' && this.extra && this.entries[this.extra]?.kind === 'Role')
+      this.goal.roleId = this.extra;
     this.claims = structuredClone(this.s.claims);
     this.targetIndustry = this.entries[this.entries[this.goal.roleId]?.parentId]?.parentId || 0;
     if (!this.s.profile && this.s.draft) {
@@ -718,11 +855,31 @@ class App {
   }
   saveProfile(settings = false) {
     if (!settings && this.step < 5) {
-      this.step++;
+      if (this.s.profile) {
+        this.step++;
+        return;
+      }
+      const step = this.step + 1;
+      this.run(async () => {
+        await request('draft', {
+          step,
+          profile: this.profile,
+          goal: this.goal,
+          skills: this.claims,
+          industry: this.targetIndustry || 0,
+        });
+        this.step = step;
+      });
       return;
     }
     this.run(async () => {
       if (!this.profile.alias) this.profile.alias = this.profile.name.split(' ')[0];
+      if (
+        this.s.active &&
+        this.goal.roleId !== this.s.active.roleId &&
+        !confirm('Change your active target role? Previous results will remain in history.')
+      )
+        return;
       const r = await request('profile', { profile: this.profile, goal: this.goal, skills: this.claims });
       await this.sync();
       this.toast('Profile saved');
@@ -807,7 +964,8 @@ class App {
     return Array.from(new Set<string>(this.s.sessions.map((x: any) => x.mode)));
   }
   get daily() {
-    return this.s.sessions?.find((x: any) => x.period === this.s.daily);
+    const completed = this.s.week.days.find((d: any) => d.today)?.attempt;
+    return this.s.sessions?.find((x: any) => (completed ? x.id === completed : x.period === this.s.daily));
   }
   get weekly() {
     return this.s.sessions?.find((x: any) => x.period === this.s.weekly);
@@ -968,6 +1126,7 @@ class App {
     } else send();
   }
   jump(i: number) {
+    this.translated = '';
     clearTimeout(this.delayed);
     this.flush?.();
     this.index = i;
@@ -1123,3 +1282,18 @@ class App {
 bootstrapApplication(App, {
   providers: [provideZoneChangeDetection(), importProvidersFrom(LucideAngularModule.pick(icons))],
 }).catch(console.error);
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker
+    .register('/sw.js', { updateViaCache: 'none' })
+    .then((reg) => {
+      reg.addEventListener('updatefound', () => {
+        const worker = reg.installing;
+        worker?.addEventListener('statechange', () => {
+          if (worker.state === 'installed' && navigator.serviceWorker.controller)
+            window.dispatchEvent(new Event('update-ready'));
+        });
+      });
+    })
+    .catch(() => {});
+}

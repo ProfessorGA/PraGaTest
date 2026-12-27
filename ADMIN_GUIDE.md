@@ -1,6 +1,21 @@
-# PraGa Test V2.0 administrator guide
+# PraGa Test V3.0 administrator guide
 
 Open [Administration](https://praga-test.vercel.app/admin) and sign in with your private operator account. No public default password exists. Use **System → Change administrator password** to replace the bootstrap password. Store the replacement in a password manager and securely remove the one-time local copy after verifying access. Changing the password revokes other sessions.
+
+## Review new registrations
+
+1. Open **Account approvals**. Filter by status or search for a learner. Check profile, current industry, target, sign-in history and completed work. A new account can study before review.
+2. Add an internal note as needed. Choose Approve for a single account or select up to 100 visible pending accounts for bulk approval. The learner receives an approval badge. Email ownership remains separate.
+3. Reject or suspend to revoke access. Reactivating a rejected account returns it to pending. Lifting a suspension restores its previous approval decision. Check Audit logs. Keep private notes minimal.
+4. A learner can generate a single-use recovery code with their current password in Settings. A replacement invalidates the old code. The optional email reset needs a sender. Never request a code from a learner.
+
+## Configure V3
+
+- **Assessments** sets 3–5 daily questions. **System** sets capability bands and languages. Five days complete a Monday–Sunday week. The separate exam still uses its configured section counts.
+- Use **Industry**, **Profession**, **Role**, **Skill** and **Mappings** to maintain the new tracks. Review new content with a qualified local educator. Current materials cover safety and ethics with examples from the [WHO](https://www.who.int/news-room/fact-sheets/detail/patient-safety), the [UK NMC](https://www.nmc.org.uk/standards/code/) and [UK HCPC](https://www.hcpc-uk.org/standards/standards-of-conduct-performance-and-ethics/). They do not constitute a clinical curriculum or professional credential.
+- **V3 management** filters cohort activity by industry, profession, role, level and date. Counts reflect saved records updated in the range and coaching requests. A completed week needs five dates within the filter. PWA installation records depend on browser event support. Room and certificate actions apply to the selected cohort across dates. Closing or revoking is permanent. QR verification stops reporting revoked certificates.
+- Set coaching limits and disabled modules for Free, Pro and Premium here. Assign the tier under **Account approvals**. Billing is disabled. **Reward** entries use a positive integer XP price. Built-in cosmetics have app behavior. Additional catalog entries require a fulfillment process.
+- **Notifications** controls announcements. Browser push needs individual permission and a supported provider. The worker respects quiet hours for reminder delivery. Never include private details in broadcasts.
 
 ## Monitor learners
 
@@ -22,4 +37,4 @@ Maintain industries, professions, roles, mappings, skills, concepts, levels, art
 
 AI and sources controls model selection, daily token budget, market research and refresh settings. Usage shows recorded attempts and the estimated blended token cost. A zero cost without a configured rate is not evidence of free usage. Check the provider invoice. Job and AI access also depend on learner consent. Never paste access tokens into catalog or prompt fields. Use [Render environment settings](DEPLOYMENT.md) for keys.
 
-If signup is paused, check the approved sender and mail key. For stale metrics, verify [readiness](https://praga-test-api.onrender.com/ready), the last worker run, the UTC range and the selected cohort. A free host may take time to wake. Use [the recovery runbook](DEPLOYMENT.md) before making any database changes.
+For stale metrics, verify [readiness](https://praga-test-api.onrender.com/ready), the last worker run, the UTC range and the selected cohort. A free host may take time to wake. Use [the recovery runbook](DEPLOYMENT.md) before making any database changes.
