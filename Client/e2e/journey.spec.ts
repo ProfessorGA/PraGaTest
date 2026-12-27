@@ -6,7 +6,7 @@ const api = (page: Page, path: string, data = {}) =>
 test.beforeEach(({ page }) => {
   page.on('pageerror', (e) => console.error(e.message));
   page.on('response', (r) => {
-    if (r.status() >= 400) console.error(r.status(), r.url());
+    if (r.status() >= 400) console.error(r.status(), new URL(r.url()).pathname);
   });
 });
 async function submit(page: Page) {
@@ -25,7 +25,7 @@ test('registration, verification, onboarding, assessment, review, lesson, practi
   await page.locator('[name=fullName]').fill('Taylor Smith');
   await page.locator('[name=confirm]').fill(password);
   await page.locator('[name=accept]').check();
-  await click(page,'Create account');
+  await click(page, 'Create account');
   await click(page, 'Open verification link');
   await click(page, 'Verify email');
   await expect(page).toHaveURL(/login/);
@@ -264,7 +264,15 @@ test('verification and reset tokens support sign-in only with the new password',
   const email = 'reset-' + Date.now() + '@example.test';
   const password = 'Example!1New';
   const newPassword = 'Replaced!8New';
-  const result = await (await api(page, 'auth/register', { email,password,fullName:'Reset Test',confirm:password,accept:true })).json();
+  const result = await (
+    await api(page, 'auth/register', {
+      email,
+      password,
+      fullName: 'Reset Test',
+      confirm: password,
+      accept: true,
+    })
+  ).json();
   const token = (route: string) => new URLSearchParams(route.split('?')[1]).get('token');
   expect((await api(page, 'auth/login', { email, password })).status()).toBe(400);
   expect((await api(page, 'auth/verify', { email, token: token(result.route) })).ok()).toBe(true);

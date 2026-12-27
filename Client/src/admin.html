@@ -22,10 +22,26 @@
       @if (data) {
         @let c = data.config;
         @switch (current) {
-          @case ('Overview'){<praga-monitor [view]="current" [catalog]="data.catalog"/><div class="card stack"><h3>Service availability</h3><p>AI · {{data.available?'Configured':'Unavailable'}} · Job listings · {{data.jobs?'Configured':'Offline'}} · Judge0 · {{data.sandbox?'Configured':'Disabled'}}</p></div>}
-          @case ('Users'){<praga-monitor [view]="current" [catalog]="data.catalog"/>}
-          @case ('Live users'){<praga-monitor [view]="current" [catalog]="data.catalog"/>}
-          @case ('AI analytics'){<praga-monitor [view]="current" [catalog]="data.catalog"/>}
+          @case ('Overview') {
+            <praga-monitor [view]="current" [catalog]="data.catalog" />
+            <div class="card stack">
+              <h3>Service availability</h3>
+              <p>
+                AI · {{ data.available ? 'Configured' : 'Unavailable' }} · Job listings ·
+                {{ data.jobs ? 'Configured' : 'Offline' }} · Judge0 ·
+                {{ data.sandbox ? 'Configured' : 'Disabled' }}
+              </p>
+            </div>
+          }
+          @case ('Users') {
+            <praga-monitor [view]="current" [catalog]="data.catalog" />
+          }
+          @case ('Live users') {
+            <praga-monitor [view]="current" [catalog]="data.catalog" />
+          }
+          @case ('AI analytics') {
+            <praga-monitor [view]="current" [catalog]="data.catalog" />
+          }
           @case ('Reports') {
             <div class="card">
               @for (x of data.issues; track x.id) {
@@ -152,6 +168,35 @@
                     <input type="number" [(ngModel)]="c.tasks" />
                   </label>
                 }
+                @if (current === 'System') {
+                  <h3>PraGa Test V2.0</h3>
+                  <form class="stack" (ngSubmit)="password(old, next, confirm)">
+                    <label>
+                      Current password
+                      <input type="password" autocomplete="current-password" required #old />
+                    </label>
+                    <label>
+                      New password
+                      <input
+                        type="password"
+                        autocomplete="new-password"
+                        required
+                        minlength="10"
+                        maxlength="200"
+                        #next
+                      />
+                    </label>
+                    <label>
+                      Confirm new password
+                      <input type="password" autocomplete="new-password" required #confirm />
+                    </label>
+                    <small>
+                      Use 10 or more characters with both cases, a number and a symbol. Other sessions will
+                      be signed out.
+                    </small>
+                    <button class="outline">Change administrator password</button>
+                  </form>
+                }
                 @if (current === 'AI and sources' || current === 'System') {
                   <label class="inline">
                     <input type="checkbox" [(ngModel)]="c.ai" />
@@ -169,7 +214,15 @@
                     Refresh interval (hours)
                     <input type="number" [(ngModel)]="c.refreshHours" />
                   </label>
-                  <label>Daily AI token budget<input type="number" [(ngModel)]="c.tokensPerDay"></label><label>Idle threshold (minutes)<input min="1" max="60" type="number" [(ngModel)]="c.idleMinutes"></label><p>Provider URLs, API credentials and RSS feeds are configured on the server.</p>
+                  <label>
+                    Daily AI token budget
+                    <input type="number" [(ngModel)]="c.tokensPerDay" />
+                  </label>
+                  <label>
+                    Idle threshold (minutes)
+                    <input min="1" max="60" type="number" [(ngModel)]="c.idleMinutes" />
+                  </label>
+                  <p>Provider URLs, API credentials and RSS feeds are configured on the server.</p>
                 }
                 <button class="primary" (click)="c.role = role; save('settings', c)">Save settings</button>
               </div>

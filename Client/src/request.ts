@@ -12,7 +12,9 @@ export async function request(path: string, data?: any) {
   let result: any;
   try {
     result = JSON.parse(text);
-  } catch {}
+  } catch {
+    if (text && response.ok) throw new Error('Unexpected service response. Refresh and try again.');
+  }
   if (!response.ok)
     throw new Error(
       result?.error ||

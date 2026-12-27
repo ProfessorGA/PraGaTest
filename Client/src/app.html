@@ -2,7 +2,6 @@
   <button class="brand" (click)="go(auth.signedIn ? 'dashboard' : 'home')">
     <img src="/forge.svg" alt="" />
     PraGa Test
-
   </button>
 </ng-template>
 <ng-template #avatar>
@@ -27,7 +26,7 @@
 @if (!ready) {
   <div class="splash"></div>
 } @else if (!pages[route]) {
-  <div class="public" [class.entry]="route!=='home'">
+  <div class="public" [class.entry]="route !== 'home'">
     <header>
       <ng-container *ngTemplateOutlet="brand" />
       <div class="flex">
@@ -58,103 +57,165 @@
         </div>
       </div>
     } @else {
-      <div class="entrygrid"><section class="story">
-        <ng-container *ngTemplateOutlet="brand"/>
-        <div><span class="storylabel">YOUR CAREER WORKSPACE</span>
-        <h1>Know your strengths.<br>Grow your skills.</h1>
-        <p>Assess your knowledge, build a personal learning plan and prepare for your next interview.</p></div>
+      <div class="entrygrid">
+        <section class="story">
+          <ng-container *ngTemplateOutlet="brand" />
+          <div>
+            <span class="storylabel">YOUR CAREER WORKSPACE</span>
+            <h1>
+              Know your strengths.
+              <br />
+              Grow your skills.
+            </h1>
+            <p>
+              Assess your knowledge, build a personal learning plan and prepare for your next interview.
+            </p>
+          </div>
         </section>
         <form class="card auth stack" (ngSubmit)="authAction()">
-        <h2>
-          {{
-            {
-              login: 'Welcome back',
-              register: 'Create your account',
-              verify: 'Verify email',
-              forgot: 'Forgot password?',
-              reset: 'Reset password',
-              resend: 'Verify your account',
-            }[route]
-          }}
-        </h2>
-        @if(route==='register'&&!mail){<p>Already have an account? <a href="#/login">Sign in</a></p>}
-        @if (mail) {
-          <p>{{ mail.message }}</p>
-          @if (mail.route) {
-            <button class="primary" type="button" (click)="go(mail.route)">
-              Open {{ route === 'forgot' ? 'reset' : 'verification' }} link
-            </button>
-          }
-        } @else {
-          @if(route==='register'){<label>Full name<input name="fullName" autocomplete="name" placeholder="Your full name" required minlength="2" maxlength="90" [(ngModel)]="form.fullName"></label>}
-          <label>
-            Email address
-            <input
-              name="email"
-              type="email"
-              required
-              [readOnly]="!!form.token"
-              autocomplete="email"
-              [(ngModel)]="form.email"
-            />
-          </label>
-          @if (['login', 'register', 'reset'].includes(route)) {
-            <label>
-              {{ route === 'reset' ? 'New password' : 'Password' }}
-              <input
-                name="password"
-                [type]="shownPassword?'text':'password'"
-                required
-                [autocomplete]="route === 'login' ? 'current-password' : 'new-password'"
-                [(ngModel)]="form.password"
-              />
-            </label>
-            <button class="text reveal" type="button" (click)="shownPassword=!shownPassword">{{shownPassword?'Hide':'Show'}} password</button>
-            @if(route==='register'){
-              <div class="bar strength"><i [style.width.%]="strength*20"></i></div>
-              <label>Confirm password<input name="confirm" autocomplete="new-password" [type]="shownPassword?'text':'password'" [(ngModel)]="form.confirm" required></label>
-              @if(form.confirm&&form.confirm!==form.password){<small role="alert">Passwords do not match.</small>}
-            }
-            @if (route !== 'login') {
-              <small>Use at least 10 characters with uppercase, lowercase, a number and a symbol.</small>
-            }
-          }
-          @if (route === 'login') {
-            <div class="between">
-              <label class="inline">
-                <input type="checkbox" name="remember" [(ngModel)]="form.remember" />
-                Remember me
-              </label>
-              <a href="#/forgot">Forgot password?</a>
-            </div>
-          }
-          @if(route==='register'){
-            <label class="inline"><input name="accept" type="checkbox" required [(ngModel)]="form.accept"><span>I accept the <button class="text" (click)="dialog('terms')" type="button">terms and privacy notice</button>.</span></label>
-            @if(!auth.mail){<small role="status">Email verification is awaiting service configuration. New registrations are temporarily paused.</small>}
-          }
-          <button class="primary" [disabled]="working||route==='register'&&(!auth.mail||!form.accept||form.password!==form.confirm||strength!==5)">
+          <h2>
             {{
               {
-                login: 'Sign in',
-                register: 'Create account',
+                login: 'Welcome back',
+                register: 'Create your account',
                 verify: 'Verify email',
-                forgot: 'Send reset link',
-                reset: 'Save password',
-                resend: 'Send verification link',
+                forgot: 'Forgot password?',
+                reset: 'Reset password',
+                resend: 'Verify your account',
               }[route]
             }}
-          </button>
-        }
-        @if (route === 'login') {
-          <a href="#/register">Create account</a>
-          <a href="#/resend">Resend verification email</a>
-        } @else if(route!=='register'||mail) {
-          <a href="#/login">Back to sign in</a>
-        }
-        @if (auth.demo) {
-          <button type="button" class="outline" (click)="dialog('demo')">Try a demo profile</button>
-        }
-      </form></div>
+          </h2>
+          @if (route === 'register' && !mail) {
+            <p>
+              Already have an account?
+              <a href="#/login">Sign in</a>
+            </p>
+          }
+          @if (mail) {
+            <p>{{ mail.message }}</p>
+            @if (mail.route) {
+              <button class="primary" type="button" (click)="go(mail.route)">
+                Open {{ route === 'forgot' ? 'reset' : 'verification' }} link
+              </button>
+            }
+          } @else {
+            @if (route === 'register') {
+              <label>
+                Full name
+                <input
+                  name="fullName"
+                  autocomplete="name"
+                  placeholder="Your full name"
+                  required
+                  minlength="2"
+                  maxlength="90"
+                  [(ngModel)]="form.fullName"
+                />
+              </label>
+            }
+            <label>
+              Email address
+              <input
+                name="email"
+                type="email"
+                required
+                [readOnly]="!!form.token"
+                autocomplete="email"
+                [(ngModel)]="form.email"
+              />
+            </label>
+            @if (['login', 'register', 'reset'].includes(route)) {
+              <label>
+                {{ route === 'reset' ? 'New password' : 'Password' }}
+                <input
+                  name="password"
+                  [type]="shownPassword ? 'text' : 'password'"
+                  required
+                  [autocomplete]="route === 'login' ? 'current-password' : 'new-password'"
+                  [(ngModel)]="form.password"
+                />
+              </label>
+              <button class="text reveal" type="button" (click)="shownPassword = !shownPassword">
+                {{ shownPassword ? 'Hide' : 'Show' }} password
+              </button>
+              @if (route === 'register') {
+                <div class="bar strength"><i [style.width.%]="strength * 20"></i></div>
+                <label>
+                  Confirm password
+                  <input
+                    name="confirm"
+                    autocomplete="new-password"
+                    [type]="shownPassword ? 'text' : 'password'"
+                    [(ngModel)]="form.confirm"
+                    required
+                  />
+                </label>
+                @if (form.confirm && form.confirm !== form.password) {
+                  <small role="alert">Passwords do not match.</small>
+                }
+              }
+              @if (route !== 'login') {
+                <small>Use at least 10 characters with uppercase, lowercase, a number and a symbol.</small>
+              }
+            }
+            @if (route === 'login') {
+              <div class="between">
+                <label class="inline">
+                  <input type="checkbox" name="remember" [(ngModel)]="form.remember" />
+                  Remember me
+                </label>
+                <a href="#/forgot">Forgot password?</a>
+              </div>
+            }
+            @if (route === 'register') {
+              <label class="inline">
+                <input name="accept" type="checkbox" required [(ngModel)]="form.accept" />
+                <span>
+                  I accept the
+                  <button class="text" (click)="dialog('terms')" type="button">
+                    terms and privacy notice
+                  </button>
+                  .
+                </span>
+              </label>
+              @if (!auth.mail) {
+                <small role="status">
+                  Email verification is awaiting service configuration. New registrations are temporarily
+                  paused.
+                </small>
+              }
+            }
+            <button
+              class="primary"
+              [disabled]="
+                working ||
+                (route === 'register' &&
+                  (!auth.mail || !form.accept || form.password !== form.confirm || strength !== 5))
+              "
+            >
+              {{
+                {
+                  login: 'Sign in',
+                  register: 'Create account',
+                  verify: 'Verify email',
+                  forgot: 'Send reset link',
+                  reset: 'Save password',
+                  resend: 'Send verification link',
+                }[route]
+              }}
+            </button>
+          }
+          @if (route === 'login') {
+            <a href="#/register">Create account</a>
+            <a href="#/resend">Resend verification email</a>
+          } @else if (route !== 'register' || mail) {
+            <a href="#/login">Back to sign in</a>
+          }
+          @if (auth.demo) {
+            <button type="button" class="outline" (click)="dialog('demo')">Try a demo profile</button>
+          }
+        </form>
+      </div>
     }
   </div>
 } @else if (route === 'admin') {
@@ -307,7 +368,12 @@
                   </button>
                 </div>
                 <div class="score">
-                  @if(latest){ {{ stats.score ?? latest.readiness }}<span>/ 100</span> }@else{<b class="unassessed">Not assessed</b>}
+                  @if (latest) {
+                    {{ stats.score ?? latest.readiness }}
+                    <span>/ 100</span>
+                  } @else {
+                    <b class="unassessed">Not assessed</b>
+                  }
                   @if (increase) {
                     <span class="gain">
                       <lucide-icon [name]="increase > 0 ? 'trending-up' : 'arrow-down'" />
@@ -427,8 +493,10 @@
                   <p>Complete your first assessment to unlock a badge.</p>
                 }
                 <div class="divider between">
-                  <a href="#/leaderboard">Global {{board.global?'#'+board.global:'· Unranked'}}</a>
-                  <a href="#/leaderboard">Industry {{board.industry?'#'+board.industry:'· Unranked'}}</a>
+                  <a href="#/leaderboard">Global {{ board.global ? '#' + board.global : '· Unranked' }}</a>
+                  <a href="#/leaderboard">
+                    Industry {{ board.industry ? '#' + board.industry : '· Unranked' }}
+                  </a>
                 </div>
               </section>
               <section class="card">
@@ -1524,17 +1592,47 @@
                     <option>{{ x }}</option>
                   }
                 </select>
-                <select [(ngModel)]="period" (change)="boardFilter.page=1;loadBoard()">
+                <select [(ngModel)]="period" (change)="boardFilter.page = 1; loadBoard()">
                   @for (x of ['All time', 'Weekly', 'Monthly']; track x) {
                     <option>{{ x }}</option>
                   }
                 </select>
               </div>
             </div>
-            <div class="chips filterbox">@for(field of boardFields;track field){<label>{{field|titlecase}}<input [attr.list]="'opts'+field" [(ngModel)]="boardFilter[field]" (change)="boardFilter.page=1;loadBoard()" placeholder="Search and select"><datalist [id]="'opts'+field">@for(opt of options(field);track opt.id){<option [value]="opt.name"></option>}</datalist></label>}
-<label>Display name<input [(ngModel)]="boardFilter.search" (input)="boardFilter.page=1;loadBoard()" placeholder="Search learners"></label><button class="outline" (click)="scope='Global';period='All time';boardReset()">Reset filters</button></div>
-<div class="between"><b>{{board.total||0}} eligible participants</b><span class="pill">{{board.myRank?'Your rank #'+board.myRank:'Unranked'}}</span></div>
-<div class="card scroll">
+            <div class="chips filterbox">
+              @for (field of boardFields; track field) {
+                <label>
+                  {{ field | titlecase }}
+                  <input
+                    [attr.list]="'opts' + field"
+                    [(ngModel)]="boardFilter[field]"
+                    (change)="boardFilter.page = 1; loadBoard()"
+                    placeholder="Search and select"
+                  />
+                  <datalist [id]="'opts' + field">
+                    @for (opt of options(field); track opt.id) {
+                      <option [value]="opt.name"></option>
+                    }
+                  </datalist>
+                </label>
+              }
+              <label>
+                Display name
+                <input
+                  [(ngModel)]="boardFilter.search"
+                  (input)="boardFilter.page = 1; loadBoard()"
+                  placeholder="Search learners"
+                />
+              </label>
+              <button class="outline" (click)="scope = 'Global'; period = 'All time'; boardReset()">
+                Reset filters
+              </button>
+            </div>
+            <div class="between">
+              <b>{{ board.total || 0 }} eligible participants</b>
+              <span class="pill">{{ board.myRank ? 'Your rank #' + board.myRank : 'Unranked' }}</span>
+            </div>
+            <div class="card scroll">
               <table>
                 <thead>
                   <tr>
@@ -1556,7 +1654,9 @@
                       </td>
                       <td>
                         <div class="flex">
-                          @if(x.avatar){<img class="avatar" [src]="x.avatar" alt="">}@else if (x.me) {
+                          @if (x.avatar) {
+                            <img class="avatar" [src]="x.avatar" alt="" />
+                          } @else if (x.me) {
                             <ng-container *ngTemplateOutlet="avatar" />
                           } @else {
                             <span class="avatar">{{ x.name[0] }}</span>
@@ -1564,7 +1664,10 @@
                           {{ x.name || 'You' }}{{ x.me ? ' (you)' : '' }}
                         </div>
                       </td>
-                      <td>{{ x.profession }}<p>{{x.role}}</p></td>
+                      <td>
+                        {{ x.profession }}
+                        <p>{{ x.role }}</p>
+                      </td>
                       <td>{{ x.accuracy }}%</td>
                       <td>{{ x.streak }} days</td>
                       <td>{{ x.badges }}</td>
@@ -1576,7 +1679,24 @@
                     <tr><td colspan="7">No eligible learners match your filters yet.</td></tr>
                   }
                 </tbody>
-              </table><div class="between divider"><button class="text" [disabled]="boardFilter.page===1" (click)="boardFilter.page=boardFilter.page-1;loadBoard()">Previous</button><small>Page {{boardFilter.page}}</small><button class="text" [disabled]="boardFilter.page*20>=(board.matches||0)" (click)="boardFilter.page=boardFilter.page+1;loadBoard()">Next</button></div>
+              </table>
+              <div class="between divider">
+                <button
+                  class="text"
+                  [disabled]="boardFilter.page === 1"
+                  (click)="boardFilter.page = boardFilter.page - 1; loadBoard()"
+                >
+                  Previous
+                </button>
+                <small>Page {{ boardFilter.page }}</small>
+                <button
+                  class="text"
+                  [disabled]="boardFilter.page * 20 >= (board.matches || 0)"
+                  (click)="boardFilter.page = boardFilter.page + 1; loadBoard()"
+                >
+                  Next
+                </button>
+              </div>
             </div>
           }
           @case ('achievements') {
@@ -1714,12 +1834,38 @@
           }
           @case ('settings') {
             <div class="heading">
-              <h1>Settings <span class="pill">PraGa Test V2.0</span></h1>
+              <h1>
+                Settings
+                <span class="pill">PraGa Test V2.0</span>
+              </h1>
               <p>{{ s.demo ? 'Development demo' : s.email }}</p>
             </div>
-            <section class="card stack"><div class="between"><h3>Devices and sessions</h3><button class="text" (click)="revoke()">Sign out everywhere</button></div>
-@for(d of devices;track d.reference){<div class="line"><div><b>{{json.parse(d.device).browser||'Unknown browser'}} · {{json.parse(d.device).os||'Unknown OS'}}</b><p>{{d.address}} · {{d.created|date:'medium'}} · {{d.current?'This device':d.revoked?'Signed out':(d.expires|date:'medium')}}</p></div>@if(!d.revoked){<button class="outline sm end" (click)="revoke(d.reference)">Revoke</button>}</div>}</section>
-<div class="grid halves">
+            <section class="card stack">
+              <div class="between">
+                <h3>Devices and sessions</h3>
+                <button class="text" (click)="revoke()">Sign out everywhere</button>
+              </div>
+              @for (d of devices; track d.reference) {
+                <div class="line">
+                  <div>
+                    <b>
+                      {{ json.parse(d.device).browser || 'Unknown browser' }} ·
+                      {{ json.parse(d.device).os || 'Unknown OS' }}
+                    </b>
+                    <p>
+                      {{ d.address }} · {{ d.created | date: 'medium' }} ·
+                      {{
+                        d.current ? 'This device' : d.revoked ? 'Signed out' : (d.expires | date: 'medium')
+                      }}
+                    </p>
+                  </div>
+                  @if (!d.revoked) {
+                    <button class="outline sm end" (click)="revoke(d.reference)">Revoke</button>
+                  }
+                </div>
+              }
+            </section>
+            <div class="grid halves">
               <div class="card stack">
                 <h3>Profile and privacy</h3>
                 <a href="#/profile">
@@ -1732,7 +1878,7 @@
                 </label>
                 <label class="inline">
                   <input type="checkbox" [(ngModel)]="profile.public" />
-                  Participate in public rankings
+                  Share my display name, avatar, profession, target and learning statistics in rankings
                 </label>
                 <label class="inline">
                   <input type="checkbox" [(ngModel)]="profile.reminders" />
@@ -1861,7 +2007,9 @@
   </div>
   <div class="card stack">
     <div class="between">
-      <b>{{ s.market ? s.market.source + ' · cached' : 'Live requirements unavailable · catalog guidance' }}</b>
+      <b>
+        {{ s.market ? s.market.source + ' · cached' : 'Live requirements unavailable · catalog guidance' }}
+      </b>
       @if (s.jobs && s.profile.consent) {
         <button class="text" (click)="post('refresh', 'Market refresh requested')">Refresh</button>
       } @else {
@@ -2064,7 +2212,24 @@
         <lucide-icon name="x" />
       </button>
       @switch (modal) {
-        @case ('terms'){<h2>Terms and privacy</h2><p>Use PraGa Test for personal learning. Keep your account private and submit only material you have permission to share. Scores are study estimates.</p><p>We store your profile, learning progress and answers. Authorized administrators can review account, device, masked IP, sign-in and module activity for support and security. Session and login history expire after 90 days following expiry or creation.</p><p>Public ranking and external analysis are optional. You may change consent, revoke sessions or delete your account in Settings. Résumés have separate consent. No keystrokes or precise location are collected.</p><button class="primary" (click)="close()">Close</button>}
+        @case ('terms') {
+          <h2>Terms and privacy</h2>
+          <p>
+            Use PraGa Test for personal learning. Keep your account private and submit only material you
+            have permission to share. Scores are study estimates.
+          </p>
+          <p>
+            We store your profile, learning progress and answers. Authorized administrators can review
+            account, device, masked IP, sign-in and module activity for support and security. Session and
+            login history expire after 90 days following expiry or creation.
+          </p>
+          <p>
+            Public ranking and external analysis are optional. You may change consent, revoke sessions or
+            delete your account in Settings. Résumés have separate consent. No keystrokes or precise
+            location are collected.
+          </p>
+          <button class="primary" (click)="close()">Close</button>
+        }
         @case ('demo') {
           <h2>Demo profiles</h2>
           <p>Start a fresh sample workspace with illustrative scores and rankings.</p>

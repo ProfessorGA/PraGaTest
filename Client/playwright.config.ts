@@ -7,6 +7,6 @@ export default defineConfig({
     baseURL: process.env.BASE_URL || 'http://localhost:5190',
     channel: process.env.CHROME_CHANNEL || 'chrome',
     viewport: { width: 1366, height: 810 },
-    trace: 'retain-on-failure',
+    trace: 'off',
   },
 });

@@ -1,0 +1,62 @@
+name: Validate PraGa Test
+on:
+  push:
+    branches: [v2, v2-development]
+  pull_request:
+    branches: [v2]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: praga_ci
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["127.0.0.1:5432:5432"]
+        options: --health-cmd="pg_isready -U postgres" --health-interval=5s --health-timeout=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Client/package-lock.json
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: npm ci --prefix Client
+      - run: npm audit --prefix Client --audit-level=high
+      - run: npm --prefix Client run build
+      - run: dotnet test Tests -c Release
+      - name: Isolated browser journeys
+        env:
+          ASPNETCORE_ENVIRONMENT: Development
+          ASPNETCORE_URLS: http://localhost:5190
+          ConnectionStrings__Forge: Host=127.0.0.1;Username=postgres;Database=praga_ci
+          DEMO_MODE: true
+          LocalMail: true
+          Admin__Email: admin@praga.test
+        run: |
+          export Admin__Password="Qa9!$(openssl rand -hex 24)"
+          echo "::add-mask::$Admin__Password"
+          dotnet run --project Server --no-launch-profile -c Release --no-build > "$RUNNER_TEMP/server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          curl -fsS --retry 15 --retry-all-errors --retry-delay 2 http://localhost:5190/ready
+          npm --prefix Client test
+  smoke:
+    if: github.ref == 'refs/heads/v2'
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl --retry 5 --retry-all-errors -fsS https://praga-test-api.onrender.com/ready | jq -e '.database == "connected"'
+          curl --retry 5 --retry-all-errors -fsS https://praga-test.vercel.app/api/auth/status | jq -e '.demo == false and .signedIn == false'
+          curl -fsS https://praga-test.vercel.app/admin | grep -q 'PraGa Test'
+

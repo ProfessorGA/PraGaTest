@@ -9,6 +9,6 @@ if (!$env:Admin__Email -and !$env:Admin__Password) {
         $password = 'Cf!8' + [Convert]::ToBase64String($bytes)
         Set-Content -LiteralPath $adminFile -Value $password -Encoding ascii
     }
-    $env:Admin__Email = 'admin@careerforge.test'
+    $env:Admin__Email = 'admin@praga.test'
     $env:Admin__Password = (Get-Content -LiteralPath $adminFile -Raw).Trim()
 }

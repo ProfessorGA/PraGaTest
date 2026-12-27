@@ -1,75 +1,464 @@
 <div class="monitor stack">
-<div class="between"><span class="flex muted"><i class="live-dot"></i> {{data?'Updated '+(data.now|date:'mediumTime'):'Connecting…'}} · UTC periods</span>
-<div class="chips">@for(t of ['Excel','CSV','PDF'];track t){<button class="outline sm" [disabled]="!data" (click)="export(t)">{{t}}</button>}</div></div>
-@if(error){<div class="callout" role="alert">{{error}}</div>}
-@if(message){<p>{{message}}</p>}
-@if(!person){
-<div class="chips filterbox">
-<label>Period<select [(ngModel)]="range" (change)="range!=='Custom'&&refresh()">@for(d of dates;track d){<option>{{d}}</option>}</select></label>
-@if(range==='Custom'){<label>From<input type="date" [(ngModel)]="from"></label><label>Until<input type="date" [(ngModel)]="until"></label>}
-@for(f of ['industry','profession','role','skill'];track f){<label>{{label(f)}}<select [(ngModel)]="filter[f]" (change)="refresh()"><option [ngValue]="0">All</option>@for(e of choices(f);track e.id){<option [ngValue]="e.id">{{e.name}}</option>}</select></label>}
-<button class="primary" (click)="refresh()" [disabled]="busy">Refresh</button>
-</div>}
-@if(!data){<div class="splash"></div>}@else if(person){
-<button class="text" (click)="person=null;insight=null">← Back to users</button>
-<div class="card stack"><div class="between"><div><h2>{{person.fullName}}</h2><p>{{person.email}} · {{person.suspended?'Suspended':person.emailConfirmed?'Verified':'Unverified'}}</p></div>
-<div class="chips"><button class="outline sm" (click)="act('member')">{{person.suspended?'Reactivate':'Suspend'}}</button><button class="outline sm" (click)="act('reset')">Send password reset</button><button class="outline sm" (click)="act('revoke')">Revoke all sessions</button></div></div>
-<div class="chips">@for(t of tabs;track t){<button [class]="tab===t?'soft sm':'outline sm'" (click)="tab=t">{{t}}</button>}</div></div>
-@switch(tab){
-@case('Profile'){<div class="card stack"><h3>Registered {{person.created|date}}</h3>
-@if(person.profile){<div class="chips"><b>{{name(person.profile.industryId)}}</b>{{name(person.profile.professionId)}} · {{name(person.profile.currentRoleId)}}</div>
-<p>{{person.profile.years}} years · {{person.profile.education}} · {{person.profile.location}}, {{person.profile.country}}</p><p>{{person.profile.responsibilities}}</p>
-<div class="chips">@for(x of person.skills;track x.id){<span class="pill">{{name(x.skillId)}} · {{x.level}}/4</span>}</div>
-@for(g of person.goals;track g.id){<b>{{g.active?'Current target':'Previous target'}} · {{name(g.roleId)}} · {{name(g.levelId)}}</b>}
-}@else{<p>Profile setup pending</p>}</div>}
-@case('Devices'){<div class="card stack"><h3>Device history</h3>
-@for(d of person.devices;track d.id){<details><summary>{{json.parse(d.device).browser||'Unknown'}} · {{d.created|date:'medium'}} · {{d.revoked?'Revoked':d.expires < data.now?'Expired':'Active'}}</summary>
-<div class="fields">@for(r of rows(json.parse(d.device));track r.key){<span>{{r.key}} · {{r.value}}</span>}</div>
-<p>{{d.reference}} · Email and password · {{d.address}} · Region unavailable</p><p>Last active {{d.lastActive|date:'medium'}} · {{duration(d.created,d.revoked||d.lastActive)}} · {{d.module}}</p><p>Expires {{d.expires|date:'medium'}} · Logout {{(d.revoked|date:'medium')||'—'}}</p>@if(!d.revoked&&d.expires>data.now){<button class="outline" (click)="act('revoke',d.reference)">Revoke session</button>}</details>}</div>}
-@case('Activity'){<div class="card"><h3>{{person.activeDays}} study days · {{a.minutes}} minutes</h3>@for(v of person.visits;track v.id){<div class="line">{{v.event}} · {{v.address}} <small class="end">{{v.created|date:'medium'}}</small></div>}</div><ng-container *ngTemplateOutlet="history"/>}
-@case('Rewards'){<div class="card stack"><h3>Level {{1+math.floor(a.xp/500)}} · {{a.xp}} XP · Rank {{person.rank||'Unranked'}}</h3><p>Streak {{person.streak}} days · Best {{person.best}} days</p>
-<div class="chips">@for(b of person.awards;track b.id){<span class="pill">{{name(b.badgeId)}}</span>}</div>
-@for(t of person.ledger;track t.id){<div class="line">{{t.created|date}} · {{t.type}} · {{t.source}}<b class="end">+{{t.amount}} XP</b></div>}</div>}
-@case('Task history'){<div class="card stack"><h3>{{done}} completed · {{missed}} missed · {{person.activities.length-done-missed}} pending</h3><div class="bar"><i [style.width.%]="done*100/(person.activities.length||1)"></i></div><small>{{done*100/(person.activities.length||1)|number:'1.0-1'}}% complete</small>
-<details><summary>Roadmap activities</summary>@for(t of person.activities;track t.id){<div class="line">Day {{t.day}} · {{t.title}} <span class="end">{{t.done?'Completed':'Incomplete'}}</span></div>}</details></div><ng-container *ngTemplateOutlet="history"/>}
-@default{<ng-container *ngTemplateOutlet="learning"/>@if(tab==='Learning progress'){<ng-container *ngTemplateOutlet="history"/>}}
-}
-}@else if(view==='Live users'||view==='Users'){
-<div class="between"><input class="search" type="search" placeholder="Name, email or ID" [(ngModel)]="query"><select [(ngModel)]="status"><option value="">All statuses</option><option>Online</option><option>Idle</option><option>Offline</option></select></div>
-<div class="card scroll"><h3>{{users.length}} learners</h3><table><thead><tr>@for(c of ['Learner','Account','Status','Module','Industry','Profession','Target','Joined','Login','Last active','Duration','Devices','Tabs','Tasks today','Streak','XP','Readiness'];track c){<th>{{c}}</th>}</tr></thead>
-<tbody>@for(u of users.slice(0,visible);track u.id){<tr><td><button class="text" (click)="select(u.id)">@if(u.picture){<img [src]="u.picture" class="avatar" alt="">}{{u.fullName||u.email}}</button><p>{{u.email}}</p><small>{{u.id}}</small></td><td>{{u.suspended?'Suspended':u.emailConfirmed?'Verified':'Unverified'}}</td><td><span class="pill" [class.success]="u.status==='Online'">{{u.status}}</span><p>{{u.devices?'Logged in':'Signed out'}}</p></td><td>{{u.module||'—'}}</td><td>{{name(u.industry)}}</td><td>{{name(u.profession)}}</td><td>{{name(u.role)}}</td><td>{{u.created|date}}</td><td>{{u.login|date:'short'}}</td><td>{{u.lastActive|date:'short'}}</td><td>{{duration(u.login)}}</td><td>{{u.devices}}</td><td>{{u.tabs}}</td><td>{{u.tasks}}</td><td>{{u.streak}}</td><td>{{u.xp}}</td><td>{{u.readiness??'Not assessed'}}</td></tr>}
-@empty{<tr><td colspan="17">No matching learners.</td></tr>}</tbody></table>@if(users.length>visible){<button class="text" (click)="visible=visible+25">Show more</button>}</div>
-}@else{
-@if(view==='Overview'){
-<div class="metrics">@for(k of ['registered','online','loggedIn','sessions'];track k){<div class="card"><small>{{label(k)}}</small><h1>{{data.totals[k]}}</h1></div>}</div>
-<div class="grid halves"><section class="card"><h3>Registration and activity</h3><ng-container *ngTemplateOutlet="values;context:{$implicit:data.totals}"/></section>
-<section class="card"><h3>System health</h3><ng-container *ngTemplateOutlet="values;context:{$implicit:data.system}"/></section></div>
-<section class="card"><h3>Recent activity</h3>@for(u of users.slice(0,5);track u.id){<button class="line wide" (click)="select(u.id)">{{u.fullName}} · {{u.module||'Registration'}}<small class="end">{{u.lastActive||u.created|date:'short'}}</small></button>}@empty{<p>Activity will appear when learners register.</p>}</section>}
-<ng-container *ngTemplateOutlet="learning"/>
-@if(data.roles.length){<div class="card"><h3>Target roles</h3>@for(r of data.roles;track r.role){<div class="line">{{name(r.role)}}<b class="end">{{r.count}}</b></div>}</div>}
-}
+  <div class="between">
+    <span class="flex muted"
+      ><i class="live-dot"></i> {{ data ? 'Updated ' + (data.now | date: 'mediumTime') : 'Connecting…' }} ·
+      UTC periods</span
+    >
+    <div class="chips">
+      @for (t of ['Excel', 'CSV', 'PDF']; track t) {
+        <button class="outline sm" [disabled]="!data" (click)="export(t)">{{ t }}</button>
+      }
+    </div>
+  </div>
+  @if (error) {
+    <div class="callout" role="alert">{{ error }}</div>
+  }
+  @if (message) {
+    <p>{{ message }}</p>
+  }
+  @if (!person) {
+    <div class="chips filterbox">
+      <label
+        >Period<select [(ngModel)]="range" (change)="range !== 'Custom' && refresh()">
+          @for (d of dates; track d) {
+            <option>{{ d }}</option>
+          }
+        </select></label
+      >
+      @if (range === 'Custom') {
+        <label>From<input type="date" [(ngModel)]="from" /></label
+        ><label>Until<input type="date" [(ngModel)]="until" /></label>
+      }
+      @for (f of ['industry', 'profession', 'role', 'skill']; track f) {
+        <label
+          >{{ label(f)
+          }}<select [(ngModel)]="filter[f]" (change)="refresh()">
+            <option [ngValue]="0">All</option>
+            @for (e of choices(f); track e.id) {
+              <option [ngValue]="e.id">{{ e.name }}</option>
+            }
+          </select></label
+        >
+      }
+      <button class="primary" (click)="refresh()" [disabled]="busy">Refresh</button>
+    </div>
+  }
+  @if (!data) {
+    <div class="splash"></div>
+  } @else if (person) {
+    <button class="text" (click)="person = null; insight = null">← Back to users</button>
+    <div class="card stack">
+      <div class="between">
+        <div>
+          <h2>{{ person.fullName }}</h2>
+          <p>
+            {{ person.email }} ·
+            {{ person.suspended ? 'Suspended' : person.emailConfirmed ? 'Verified' : 'Unverified' }}
+          </p>
+        </div>
+        <div class="chips">
+          <button class="outline sm" (click)="act('member')">
+            {{ person.suspended ? 'Reactivate' : 'Suspend' }}</button
+          ><button class="outline sm" (click)="act('reset')">Send password reset</button
+          ><button class="outline sm" (click)="act('revoke')">Revoke all sessions</button>
+        </div>
+      </div>
+      <div class="chips">
+        @for (t of tabs; track t) {
+          <button [class]="tab === t ? 'soft sm' : 'outline sm'" (click)="tab = t">{{ t }}</button>
+        }
+      </div>
+    </div>
+    @switch (tab) {
+      @case ('Profile') {
+        <div class="card stack">
+          <h3>Registered {{ person.created | date }}</h3>
+          @if (person.profile) {
+            <div class="chips">
+              <b>{{ name(person.profile.industryId) }}</b
+              >{{ name(person.profile.professionId) }} · {{ name(person.profile.currentRoleId) }}
+            </div>
+            <p>
+              {{ person.profile.years }} years · {{ person.profile.education }} ·
+              {{ person.profile.location }}, {{ person.profile.country }}
+            </p>
+            <p>{{ person.profile.responsibilities }}</p>
+            <div class="chips">
+              @for (x of person.skills; track x.id) {
+                <span class="pill">{{ name(x.skillId) }} · {{ x.level }}/4</span>
+              }
+            </div>
+            @for (g of person.goals; track g.id) {
+              <b
+                >{{ g.active ? 'Current target' : 'Previous target' }} · {{ name(g.roleId) }} ·
+                {{ name(g.levelId) }}</b
+              >
+            }
+          } @else {
+            <p>Profile setup pending</p>
+          }
+        </div>
+      }
+      @case ('Devices') {
+        <div class="card stack">
+          <h3>Device history</h3>
+          @for (d of person.devices; track d.id) {
+            <details>
+              <summary>
+                {{ json.parse(d.device).browser || 'Unknown' }} · {{ d.created | date: 'medium' }} ·
+                {{ d.revoked ? 'Revoked' : d.expires < data.now ? 'Expired' : 'Active' }}
+              </summary>
+              <div class="fields">
+                @for (r of rows(json.parse(d.device)); track r.key) {
+                  <span>{{ r.key }} · {{ r.value }}</span>
+                }
+              </div>
+              <p>{{ d.reference }} · Email and password · {{ d.address }} · Region unavailable</p>
+              <p>
+                Last active {{ d.lastActive | date: 'medium' }} ·
+                {{ duration(d.created, d.revoked || d.lastActive) }} · {{ d.module }}
+              </p>
+              <p>
+                Expires {{ d.expires | date: 'medium' }} · Logout {{ (d.revoked | date: 'medium') || '—' }}
+              </p>
+              @if (!d.revoked && d.expires > data.now) {
+                <button class="outline" (click)="act('revoke', d.reference)">Revoke session</button>
+              }
+            </details>
+          }
+        </div>
+      }
+      @case ('Activity') {
+        <div class="card">
+          <h3>{{ person.activeDays }} study days · {{ a.minutes }} minutes</h3>
+          @for (v of person.visits; track v.id) {
+            <div class="line">
+              {{ v.event }} · {{ v.address }} <small class="end">{{ v.created | date: 'medium' }}</small>
+            </div>
+          }
+        </div>
+        <ng-container *ngTemplateOutlet="history" />
+      }
+      @case ('Rewards') {
+        <div class="card stack">
+          <h3>
+            Level {{ 1 + math.floor(a.xp / 500) }} · {{ a.xp }} XP · Rank {{ person.rank || 'Unranked' }}
+          </h3>
+          <p>Streak {{ person.streak }} days · Best {{ person.best }} days</p>
+          <div class="chips">
+            @for (b of person.awards; track b.id) {
+              <span class="pill">{{ name(b.badgeId) }}</span>
+            }
+          </div>
+          @for (t of person.ledger; track t.id) {
+            <div class="line">
+              {{ t.created | date }} · {{ t.type }} · {{ t.source }}<b class="end">+{{ t.amount }} XP</b>
+            </div>
+          }
+        </div>
+      }
+      @case ('Task history') {
+        <div class="card stack">
+          <h3>
+            {{ done }} completed · {{ missed }} missed ·
+            {{ person.activities.length - done - missed }} pending
+          </h3>
+          <div class="bar"><i [style.width.%]="(done * 100) / (person.activities.length || 1)"></i></div>
+          <small>{{ (done * 100) / (person.activities.length || 1) | number: '1.0-1' }}% complete</small>
+          <details>
+            <summary>Roadmap activities</summary>
+            @for (t of person.activities; track t.id) {
+              <div class="line">
+                Day {{ t.day }} · {{ t.title }}
+                <span class="end">{{ t.done ? 'Completed' : 'Incomplete' }}</span>
+              </div>
+            }
+          </details>
+        </div>
+        <ng-container *ngTemplateOutlet="history" />
+      }
+      @default {
+        <ng-container *ngTemplateOutlet="learning" />
+        @if (tab === 'Learning progress') {
+          <ng-container *ngTemplateOutlet="history" />
+        }
+      }
+    }
+  } @else if (view === 'Live users' || view === 'Users') {
+    <div class="between">
+      <input class="search" type="search" placeholder="Name, email or ID" [(ngModel)]="query" /><select
+        [(ngModel)]="status"
+      >
+        <option value="">All statuses</option>
+        <option>Online</option>
+        <option>Idle</option>
+        <option>Offline</option>
+      </select>
+    </div>
+    <div class="card scroll">
+      <h3>{{ users.length }} learners</h3>
+      <table>
+        <thead>
+          <tr>
+            @for (
+              c of [
+                'Learner',
+                'Account',
+                'Status',
+                'Module',
+                'Industry',
+                'Profession',
+                'Target',
+                'Joined',
+                'Login',
+                'Last active',
+                'Duration',
+                'Devices',
+                'Tabs',
+                'Tasks today',
+                'Streak',
+                'XP',
+                'Readiness',
+              ];
+              track c
+            ) {
+              <th>{{ c }}</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (u of users.slice(0, visible); track u.id) {
+            <tr>
+              <td>
+                <button class="text" (click)="select(u.id)">
+                  @if (u.picture) {
+                    <img [src]="u.picture" class="avatar" alt="" />
+                  }
+                  {{ u.fullName || u.email }}
+                </button>
+                <p>{{ u.email }}</p>
+                <small>{{ u.id }}</small>
+              </td>
+              <td>{{ u.suspended ? 'Suspended' : u.emailConfirmed ? 'Verified' : 'Unverified' }}</td>
+              <td>
+                <span class="pill" [class.success]="u.status === 'Online'">{{ u.status }}</span>
+                <p>{{ u.devices ? 'Logged in' : 'Signed out' }}</p>
+              </td>
+              <td>{{ u.module || '—' }}</td>
+              <td>{{ name(u.industry) }}</td>
+              <td>{{ name(u.profession) }}</td>
+              <td>{{ name(u.role) }}</td>
+              <td>{{ u.created | date }}</td>
+              <td>{{ u.login | date: 'short' }}</td>
+              <td>{{ u.lastActive | date: 'short' }}</td>
+              <td>{{ duration(u.login) }}</td>
+              <td>{{ u.devices }}</td>
+              <td>{{ u.tabs }}</td>
+              <td>{{ u.tasks }}</td>
+              <td>{{ u.streak }}</td>
+              <td>{{ u.xp }}</td>
+              <td>{{ u.readiness ?? 'Not assessed' }}</td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="17">No matching learners.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      @if (users.length > visible) {
+        <button class="text" (click)="visible = visible + 25">Show more</button>
+      }
+    </div>
+  } @else {
+    @if (view === 'Overview') {
+      <div class="metrics">
+        @for (k of ['registered', 'online', 'loggedIn', 'sessions']; track k) {
+          <div class="card">
+            <small>{{ label(k) }}</small>
+            <h1>{{ data.totals[k] }}</h1>
+          </div>
+        }
+      </div>
+      <div class="grid halves">
+        <section class="card">
+          <h3>Registration and activity</h3>
+          <ng-container *ngTemplateOutlet="values; context: { $implicit: data.totals }" />
+        </section>
+        <section class="card">
+          <h3>System health</h3>
+          <ng-container *ngTemplateOutlet="values; context: { $implicit: data.system }" />
+        </section>
+      </div>
+      <section class="card">
+        <h3>Recent activity</h3>
+        @for (u of users.slice(0, 5); track u.id) {
+          <button class="line wide" (click)="select(u.id)">
+            {{ u.fullName }} · {{ u.module || 'Registration'
+            }}<small class="end">{{ u.lastActive || u.created | date: 'short' }}</small>
+          </button>
+        } @empty {
+          <p>Activity will appear when learners register.</p>
+        }
+      </section>
+    }
+    <ng-container *ngTemplateOutlet="learning" />
+    @if (data.roles.length) {
+      <div class="card">
+        <h3>Target roles</h3>
+        @for (r of data.roles; track r.role) {
+          <div class="line">
+            {{ name(r.role) }}<b class="end">{{ r.count }}</b>
+          </div>
+        }
+      </div>
+    }
+  }
 </div>
-<ng-template #values let-obj><div class="readings">@for(k of keys(obj);track k){@if(!json.stringify(obj[k])?.startsWith('[')){<div><small>{{label(k)}}</small><b>{{obj[k]??'—'}}</b></div>}}</div></ng-template>
-<ng-template #history><div class="card"><h3>Study history</h3>@for(t of person.sessions;track t.id){<div class="line"><b>{{t.mode}}</b>{{t.created|date}} · {{t.seconds}}s <span class="end">{{t.submitted?t.accuracy+'% · '+t.readiness+'/100':'Pending'}}</span></div>}</div></ng-template>
+<ng-template #values let-obj
+  ><div class="readings">
+    @for (k of keys(obj); track k) {
+      @if (!json.stringify(obj[k])?.startsWith('[')) {
+        <div>
+          <small>{{ label(k) }}</small
+          ><b>{{ obj[k] ?? '—' }}</b>
+        </div>
+      }
+    }
+  </div></ng-template
+>
+<ng-template #history
+  ><div class="card">
+    <h3>Study history</h3>
+    @for (t of person.sessions; track t.id) {
+      <div class="line">
+        <b>{{ t.mode }}</b
+        >{{ t.created | date }} · {{ t.seconds }}s
+        <span class="end">{{ t.submitted ? t.accuracy + '% · ' + t.readiness + '/100' : 'Pending' }}</span>
+      </div>
+    }
+  </div></ng-template
+>
 <ng-template #learning>
-<div class="card stack"><div class="between"><h3>Knowledge analytics</h3><span class="pill">{{a.confidence}}</span></div>
-@if(!a.assessments){<p>No completed assessments in this selection. Unassessed learners are excluded from averages.</p>}
-@else{<div class="callout">Across {{a.assessments}} assessments from {{a.assessed}} learners, {{a.skillData[0]?.name}} has the lowest latest score at {{a.skillData[0]?.average}}%. Focus the next review on this skill.</div>
-<button class="soft" (click)="ask()">Request AI insights</button>@if(insight){<b>AI interpretation</b><p>{{insight.summary}}</p>@for(rec of insight.recommendations;track rec){<p>{{rec}}</p>}}}
-<ng-container *ngTemplateOutlet="values;context:{$implicit:a}"/></div>
-@if(a.assessments){
-<div class="grid halves"><div class="card stack"><h3>Readiness over time</h3>
-<svg viewBox="0 0 490 160" class="trend"><polygon [attr.points]="'15,150 '+path+' '+x(recent.length-1)+',150'" fill="var(--tint)"/><polyline [attr.points]="path" fill="none" stroke="var(--accent)" stroke-width="3"/>@for(v of recent;track v.day;let i=$index){<circle [attr.cx]="x(i)" [attr.cy]="145-v.score*1.28" r="5" fill="var(--accent)" tabindex="0"><title>{{v.day|date}} · {{v.score}} readiness · {{v.practical}} practical · {{v.accuracy}}% accuracy</title></circle>}</svg>
-<div class="between"><small>{{recent[0]?.day|date}}</small><small>{{recent.at(-1)?.day|date}}</small></div>
-<h3>Activity by study date</h3><div class="heat">@for(v of recent;track v.day){<i class="has" [style.opacity]="math.min(.25+v.count*.15,1)" [title]="v.day+' · '+v.count+' sessions'"></i>}</div></div>
-<div class="card stack"><h3>Readiness distribution</h3>
-<div class="donut" [style.background]="'conic-gradient(var(--accent) '+(a.accuracy||0)+'%,var(--line) 0)'"><b>{{a.accuracy??'—'}}% accuracy</b></div>
-@for(d of a.distribution;track d.low){<div class="flex"><small>{{d.low}}–{{d.low===80?100:d.low+19}}</small><div class="bar" style="flex:1"><i [style.width.%]="100*d.count/a.assessed"></i></div><b>{{d.count}}</b></div>}</div></div>
-<div class="grid halves"><div class="card"><h3>Skills and retention</h3>
-@if(a.skillData.length>=3){<svg class="miniRadar" viewBox="0 0 200 200">@for(r of [.25,.5,.75,1];track r){<polygon [attr.points]="radar(r)" fill="none" stroke="var(--line)"/>}<polygon [attr.points]="radar(1,true)" fill="var(--tint)" stroke="var(--accent)" stroke-width="2"/></svg><small>First six listed skills, clockwise from top</small>}
-@for(s of a.skillData;track s.name){<div class="line"><b>{{s.name}}</b><small>{{s.learners}} learners · {{s.change==null?'No retest':s.change+' pts'}}</small><b class="end">{{s.average}}%</b></div>}</div>
-<div class="card"><h3>Difficulty and missed questions</h3>
-@for(x of a.difficulty;track x.label){<div class="line">{{x.label}} · {{x.count}} responses <b class="end">{{x.score}}%</b></div>}
-@for(x of a.difficult;track x.question){<div class="line">#{{x.question}} · {{x.skill}}<small class="end">{{x.missed}} missed</small></div>}</div></div>}
+  <div class="card stack">
+    <div class="between">
+      <h3>Knowledge analytics</h3>
+      <span class="pill">{{ a.confidence }}</span>
+    </div>
+    @if (!a.assessments) {
+      <p>No completed assessments in this selection. Unassessed learners are excluded from averages.</p>
+    } @else {
+      <div class="callout">
+        Across {{ a.assessments }} assessments from {{ a.assessed }} learners,
+        {{ a.skillData[0]?.name }} has the lowest latest score at {{ a.skillData[0]?.average }}%. Focus the
+        next review on this skill.
+      </div>
+      <button class="soft" (click)="ask()">Request AI insights</button>
+      @if (insight) {
+        <b>AI interpretation</b>
+        <p>{{ insight.summary }}</p>
+        @for (rec of insight.recommendations; track rec) {
+          <p>{{ rec }}</p>
+        }
+      }
+    }
+    <ng-container *ngTemplateOutlet="values; context: { $implicit: a }" />
+  </div>
+  @if (a.assessments) {
+    <div class="grid halves">
+      <div class="card stack">
+        <h3>Readiness over time</h3>
+        <svg viewBox="0 0 490 160" class="trend">
+          <polygon
+            [attr.points]="'15,150 ' + path + ' ' + x(recent.length - 1) + ',150'"
+            fill="var(--tint)"
+          />
+          <polyline [attr.points]="path" fill="none" stroke="var(--accent)" stroke-width="3" />
+          @for (v of recent; track v.day; let i = $index) {
+            <circle
+              [attr.cx]="x(i)"
+              [attr.cy]="145 - v.score * 1.28"
+              r="5"
+              fill="var(--accent)"
+              tabindex="0"
+            >
+              <title>
+                {{ v.day | date }} · {{ v.score }} readiness · {{ v.practical }} practical ·
+                {{ v.accuracy }}% accuracy
+              </title>
+            </circle>
+          }
+        </svg>
+        <div class="between">
+          <small>{{ recent[0]?.day | date }}</small
+          ><small>{{ recent.at(-1)?.day | date }}</small>
+        </div>
+        <h3>Activity by study date</h3>
+        <div class="heat">
+          @for (v of recent; track v.day) {
+            <i
+              class="has"
+              [style.opacity]="math.min(0.25 + v.count * 0.15, 1)"
+              [title]="v.day + ' · ' + v.count + ' sessions'"
+            ></i>
+          }
+        </div>
+      </div>
+      <div class="card stack">
+        <h3>Readiness distribution</h3>
+        <div
+          class="donut"
+          [style.background]="'conic-gradient(var(--accent) ' + (a.accuracy || 0) + '%,var(--line) 0)'"
+        >
+          <b>{{ a.accuracy ?? '—' }}% accuracy</b>
+        </div>
+        @for (d of a.distribution; track d.low) {
+          <div class="flex">
+            <small>{{ d.low }}–{{ d.low === 80 ? 100 : d.low + 19 }}</small>
+            <div class="bar" style="flex: 1"><i [style.width.%]="(100 * d.count) / a.assessed"></i></div>
+            <b>{{ d.count }}</b>
+          </div>
+        }
+      </div>
+    </div>
+    <div class="grid halves">
+      <div class="card">
+        <h3>Skills and retention</h3>
+        @if (a.skillData.length >= 3) {
+          <svg class="miniRadar" viewBox="0 0 200 200">
+            @for (r of [0.25, 0.5, 0.75, 1]; track r) {
+              <polygon [attr.points]="radar(r)" fill="none" stroke="var(--line)" />
+            }
+            <polygon
+              [attr.points]="radar(1, true)"
+              fill="var(--tint)"
+              stroke="var(--accent)"
+              stroke-width="2"
+            /></svg
+          ><small>First six listed skills, clockwise from top</small>
+        }
+        @for (s of a.skillData; track s.name) {
+          <div class="line">
+            <b>{{ s.name }}</b
+            ><small
+              >{{ s.learners }} learners · {{ s.change == null ? 'No retest' : s.change + ' pts' }}</small
+            ><b class="end">{{ s.average }}%</b>
+          </div>
+        }
+      </div>
+      <div class="card">
+        <h3>Difficulty and missed questions</h3>
+        @for (x of a.difficulty; track x.label) {
+          <div class="line">
+            {{ x.label }} · {{ x.count }} responses <b class="end">{{ x.score }}%</b>
+          </div>
+        }
+        @for (x of a.difficult; track x.question) {
+          <div class="line">
+            #{{ x.question }} · {{ x.skill }}<small class="end">{{ x.missed }} missed</small>
+          </div>
+        }
+      </div>
+    </div>
+  }
 </ng-template>
-

@@ -1,4 +1,4 @@
-import {Monitor} from './monitor';
+import { Monitor } from './monitor';
 import { Component, EventEmitter, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -14,7 +14,9 @@ export class Admin {
   @Output() theme = new EventEmitter();
   tabs = [
     'Overview',
-    'Live users','AI analytics','Users',
+    'Live users',
+    'AI analytics',
+    'Users',
     'Industry',
     'Profession',
     'Role',
@@ -74,7 +76,20 @@ export class Admin {
   }
   async load() {
     try {
-      this.data = await request('admin/?page=' + this.page);
+      this.data = await request('admin?page=' + this.page);
+    } catch (e: any) {
+      this.message = e.message;
+    }
+  }
+  async password(old: HTMLInputElement, next: HTMLInputElement, confirm: HTMLInputElement) {
+    if (next.value !== confirm.value) {
+      this.message = 'Passwords do not match.';
+      return;
+    }
+    try {
+      await request('account', { email: 'change', password: old.value, token: next.value });
+      old.value = next.value = confirm.value = '';
+      location.reload();
     } catch (e: any) {
       this.message = e.message;
     }
