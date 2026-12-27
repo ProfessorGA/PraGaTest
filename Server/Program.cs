@@ -1,3 +1,6 @@
+using Microsoft.AspNetCore.DataProtection;
+using System.Security.Cryptography.X509Certificates;
+using System.Diagnostics;
 using Forge;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
@@ -8,7 +11,17 @@ using Microsoft.AspNetCore.SignalR;
 
 var builder = WebApplication.CreateBuilder(args);
 var services = builder.Services;
-services.AddDbContext<Db>(o => o.UseSqlServer(builder.Configuration.GetConnectionString("Forge")));
+var config=builder.Configuration;
+if(int.TryParse(config["PORT"],out var port)) builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
+var connection=config.GetConnectionString("Forge")??"Host=localhost;Database=praga_v2";
+services.AddDbContext<Db>(o => o.UseNpgsql(connection));
+var protection=services.AddDataProtection().SetApplicationName("PraGa Test").PersistKeysToDbContext<Db>();
+if(config["Protection:Certificate"] is string certificate)
+    protection.ProtectKeysWithCertificate(X509CertificateLoader.LoadPkcs12(Convert.FromBase64String(certificate),null,X509KeyStorageFlags.EphemeralKeySet));
+if(!builder.Environment.IsDevelopment())builder.Logging.ClearProviders().AddJsonConsole();
+services.AddSingleton<Presence>();
+services.AddHealthChecks();
+services.AddCors(o=>o.AddDefaultPolicy(p=>{if(config["PublicUrl"] is string origin)p.WithOrigins(origin.TrimEnd('/')).WithHeaders("Content-Type","X-Forge","X-Requested-With","X-SignalR-User-Agent").WithMethods("GET","POST","DELETE").AllowCredentials();}));
 services.AddIdentity<Member, IdentityRole>(o =>
 {
     o.SignIn.RequireConfirmedEmail = true;
@@ -18,7 +31,10 @@ services.AddIdentity<Member, IdentityRole>(o =>
 }).AddEntityFrameworkStores<Db>().AddDefaultTokenProviders();
 services.ConfigureApplicationCookie(o =>
 {
-    o.Cookie.Name = "Forge.Auth";
+    o.Cookie.Name = builder.Environment.IsDevelopment()?"PraGa.Dev":"__Host-PraGa";
+    o.Cookie.HttpOnly=true;
+    o.SlidingExpiration=false;
+    o.Events.OnValidatePrincipal = Sessions.Validate;
     o.Cookie.SameSite = SameSiteMode.Strict;
     if (!builder.Environment.IsDevelopment())
         o.Cookie.SecurePolicy = CookieSecurePolicy.Always;
@@ -43,13 +59,24 @@ services.AddRateLimiter(o =>
 });
 builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 6_000_000);
 var app = builder.Build();
-if (!app.Environment.IsDevelopment()) { app.UseHsts(); app.UseHttpsRedirection(); }
+if (!app.Environment.IsDevelopment()) {
+    app.UseHsts();
+    if (string.IsNullOrEmpty(config["RENDER"])) app.UseHttpsRedirection();
+}
+app.UseRouting();
+app.UseCors();
+app.Use(async(ctx,next)=>{
+    long start=Stopwatch.GetTimestamp();
+    try{await next();}
+    finally{if(ctx.Request.Path.StartsWithSegments("/api"))app.Services.GetRequiredService<Presence>().Measure(Stopwatch.GetElapsedTime(start).TotalMilliseconds,ctx.Response.StatusCode);}
+});
 app.Use(async (ctx, next) =>
 {
     var h = ctx.Response.Headers;
     h["X-Content-Type-Options"] = "nosniff";
     h["Referrer-Policy"] = "no-referrer";
     h["Content-Security-Policy"] = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'";
+    if(ctx.Request.Headers.Origin.Count>0&&!app.Environment.IsDevelopment()&&ctx.Request.Headers.Origin!=config["PublicUrl"]&&ctx.Request.Method!="GET"){ctx.Response.StatusCode=403;return;}
     if (ctx.Request.Path.StartsWithSegments("/api"))
     {
         h.CacheControl = "no-store";
@@ -83,25 +110,36 @@ app.Use(async (ctx, next) =>
 });
 app.UseDefaultFiles();
 app.UseStaticFiles();
-app.UseRouting();
 app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
+app.MapGet("/health",()=>new{status="ok",version="V2.0"});
+app.MapGet("/ready",async(Db db)=>await db.Database.CanConnectAsync() && await db.Catalog.AnyAsync()?Results.Ok(new{status="ready",database="connected"}):Results.StatusCode(503));
 app.MapGroup("/api/auth").RequireRateLimiting("auth").AuthenticationRoutes();
 var api = app.MapGroup("/api").RequireAuthorization().RequireRateLimiting("api");
 api.ProfileRoutes();
 api.LearningRoutes();
 api.AdminRoutes();
-app.MapHub<BoardHub>("/board").RequireAuthorization();
+api.SessionRoutes();
+api.MonitorRoutes();
+app.MapHub<BoardHub>("/board",o=>{o.LongPolling.PollTimeout=TimeSpan.FromSeconds(12);o.CloseOnAuthenticationExpiration=true;}).RequireAuthorization();
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
-app.MapFallbackToFile("index.html");
+if(Directory.Exists(app.Environment.WebRootPath))app.MapFallbackToFile("index.html");
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<Db>();
-    if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Migrate"))
-        await db.Database.MigrateAsync();
-    await Seed.Init(scope.ServiceProvider, db, app.Configuration);
-    await Curriculum.Install(db);
+    for(int retry=0;;retry++){
+        try{
+            if(app.Environment.IsDevelopment()||config.GetValue<bool>("Migrate")) await db.Database.MigrateAsync();
+            if((await db.Database.GetPendingMigrationsAsync()).Any())throw new InvalidOperationException("Migrations required.");
+            await using var init=await db.Database.BeginTransactionAsync();
+            await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(5789421)");
+            await Seed.Init(scope.ServiceProvider,db,config);
+            await Curriculum.Install(db);
+            await init.CommitAsync();
+            break;
+        }catch(Npgsql.NpgsqlException ex) when(ex.IsTransient&&retry<4){db.ChangeTracker.Clear();await Task.Delay(1000*(retry+1));}
+    }
 }
 app.Run();
 public partial class Program
@@ -110,9 +148,7 @@ public partial class Program
 namespace Forge
 {
     public class InvalidInput(string msg) : Exception(msg);
-    public class BoardHub : Hub
-    {
-    }
+    
     public static class Access
     {
         public static string Uid(this ClaimsPrincipal user) => user.FindFirstValue(ClaimTypes.NameIdentifier) ?? throw new UnauthorizedAccessException();

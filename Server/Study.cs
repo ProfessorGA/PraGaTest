@@ -143,7 +143,7 @@ public class Study(Db db, Mentor ai)
             answer = Keywords(good + " " + why);
             why = good + ". " + why;
         }
-        return new Item { Prompt = prompt, Answer = answer, Options = Shuffle(options).Json(), SkillId = skill.Id, Explanation = why, Format = format, Difficulty = difficulty, Source = "Demo exercise" };
+        return new Item { Prompt = prompt, Answer = answer, Options = Shuffle(options).Json(), SkillId = skill.Id, Explanation = why, Format = format, Difficulty = difficulty, Source = "Editorial practice variant" };
     }
     public async Task<int> Begin(string id, Start input)
     {
@@ -252,6 +252,7 @@ public class Study(Db db, Mentor ai)
             if (item == null || format != "Coding" && format != "Practical" && item.Source != "Concept · " + input.Topic && seen.Take(25).Any(s => s.ItemId == item.Id))
             {
                 var basis = bank.Where(q => q.SkillId == key && q.Format == "Single choice" && q.OwnerId == null).OrderByDescending(q => q.Source == "Concept · " + input.Topic).ThenBy(_ => Random.Shared.Next()).FirstOrDefault();
+                Check(basis!=null||await db.Users.AnyAsync(x=>x.Id==id&&x.Demo),"No reviewed material for this topic. Enable the AI provider or choose another topic.");
                 var serial = i + seen.Count;
                 do
                 {
@@ -360,7 +361,7 @@ public class Study(Db db, Mentor ai)
                 {
                     var decision = p.Consent ? await ai.Grade(q, v, rules.Rubric) : null;
                     score = decision == null ? Scoring.Rubric(v, q.Source.StartsWith("AI") ? Keywords(q.Answer) : q.Answer) : Scoring.Weighted(decision.Scores, rules.Rubric);
-                    feedback = decision?.Feedback ?? "Demo keyword estimate. Compare the main ideas with the model answer below.";
+                    feedback = decision?.Feedback ?? "Local keyword estimate. Compare the main ideas with the model answer below.";
                 }
             }
             evaluated.Add((r, score, feedback));
@@ -403,6 +404,7 @@ public class Study(Db db, Mentor ai)
         if (xp > 0)
             xp += a.Period?.StartsWith('W') == true ? 50 : a.Period?.StartsWith('D') == true ? 20 : 0;
         a.Xp = Math.Clamp(xp, 0, Math.Max(0, rules.XpCap - history.Where(x => x.Submitted >= today).Sum(x => x.Xp)));
+        if(a.Xp>0)db.Add(new Points{MemberId=id,Amount=a.Xp,Source="assessment-"+key,Type=a.Mode});
         if (a.ActivityId != null)
             await db.Roadmap.Where(x => x.Id == a.ActivityId && x.GoalId == g.Id).ExecuteUpdateAsync(b => b.SetProperty(x => x.Done, a.Submitted));
         await db.SaveChangesAsync();

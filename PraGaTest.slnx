@@ -1,8 +1,9 @@
 <Solution>
   <Folder Name="/Server/">
-    <Project Path="Server/CareerForge.csproj" />
+    <Project Path="Server/PraGaTest.csproj" />
   </Folder>
   <Folder Name="/Tests/">
     <Project Path="Tests/Forge.Tests.csproj" />
   </Folder>
 </Solution>
+

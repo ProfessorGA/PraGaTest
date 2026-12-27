@@ -1,0 +1,15 @@
+/.artifacts
+/.runtime
+/.git
+/Server
+/Tests
+/docs
+**/bin
+**/obj
+**/node_modules
+**/.angular
+**/test-results
+*.log
+*.ps1
+.env*
+**/*.pfx

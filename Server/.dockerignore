@@ -1,0 +1,6 @@
+bin
+obj
+wwwroot
+*.local.json
+.env*
+*.pfx

@@ -11,3 +11,13 @@ Server/wwwroot/
 *.local.json
 .artifacts/
 
+
+.vercel/
+**/.vercel/
+.env.*
+!.env.example
+*.bak
+*.pem
+*.pfx
+
+.vercel

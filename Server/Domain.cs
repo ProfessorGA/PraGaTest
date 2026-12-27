@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -9,6 +10,9 @@ namespace Forge;
 
 public class Member : IdentityUser
 {
+    public string FullName {get;set;}="";
+    public DateTime? AcceptedAt {get;set;}
+    public string? Draft {get;set;}
     public bool Demo
     {
         get; set;
@@ -164,7 +168,7 @@ public class Item : Record
     public string Answer { get; set; } = "";
     public string Options { get; set; } = "[]";
     public string Explanation { get; set; } = "";
-    public string Source { get; set; } = "Editorial demo";
+    public string Source { get; set; } = "Editorial question bank";
     public string Difficulty { get; set; } = "Intermediate";
     public string Tests { get; set; } = "[]";
     public bool Enabled { get; set; } = true;
@@ -224,7 +228,7 @@ public class Attempt : Owned
     }
     public string Breakdown { get; set; } = "[]";
     [Timestamp]
-    public byte[]? Version
+    public uint Version
     {
         get; set;
     }
@@ -361,6 +365,8 @@ public class Generation : Record
 }
 public class Rules
 {
+    public int IdleMinutes {get;set;}=5;
+    public int TokensPerDay {get;set;}=200000;
     public int Daily { get; set; } = 3;
     public int Knowledge { get; set; } = 15;
     public int Scenarios { get; set; } = 5;
@@ -382,8 +388,12 @@ public static class Codec
     public static T As<T>(this string value) => JsonSerializer.Deserialize<T>(value, Web)!;
     public static int Round(this double n) => (int)Math.Round(n, MidpointRounding.AwayFromZero);
 }
-public class Db(DbContextOptions<Db> options) : IdentityDbContext<Member>(options)
+public class Db(DbContextOptions<Db> options) : IdentityDbContext<Member>(options), IDataProtectionKeyContext
 {
+    public DbSet<DataProtectionKey> DataProtectionKeys=>Set<DataProtectionKey>();
+    public DbSet<Login> Logins=>Set<Login>();
+    public DbSet<Visit> Visits=>Set<Visit>();
+    public DbSet<Points> Ledger=>Set<Points>();
     public DbSet<Entry> Catalog => Set<Entry>();
     public DbSet<Bio> Profiles => Set<Bio>();
     public DbSet<ClaimSkill> Claims => Set<ClaimSkill>();
@@ -412,11 +422,20 @@ public class Db(DbContextOptions<Db> options) : IdentityDbContext<Member>(option
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
+        b.Entity<Login>().HasIndex(x=>x.Reference).IsUnique();
+        b.Entity<Login>().HasIndex(x=>new{x.MemberId,x.Expires,x.Revoked});
+        b.Entity<Visit>().HasIndex(x=>new{x.MemberId,x.Created});
+        b.Entity<Points>().HasIndex(x=>new{x.MemberId,x.Source}).IsUnique();
+        b.Entity<Points>().HasIndex(x=>new{x.MemberId,x.Created});
+        b.Entity<Attempt>().Property(s=>s.Version).IsRowVersion();
+        b.Entity<Member>().HasIndex(x=>x.NormalizedEmail).IsUnique();
+        b.Entity<Attempt>().HasIndex(x=>new{x.GoalId,x.Submitted});
+        b.Entity<Requirement>().HasIndex(x=>new{x.RoleId,x.SkillId}).IsUnique().HasFilter("\"ResearchId\" IS NULL");
         b.Entity<Entry>().HasIndex(x => new { x.Kind, x.Name }).IsUnique();
         b.Entity<Entry>().HasOne<Entry>().WithMany().HasForeignKey(x => x.ParentId);
         b.Entity<Bio>().HasIndex(x => x.MemberId).IsUnique();
         b.Entity<ClaimSkill>().HasIndex(x => new { x.MemberId, x.SkillId }).IsUnique();
-        b.Entity<Goal>().HasIndex(x => x.MemberId).IsUnique().HasFilter("[Active] = 1");
+        b.Entity<Goal>().HasIndex(x => x.MemberId).IsUnique().HasFilter("\"Active\" = true");
         b.Entity<Requirement>().HasIndex(x => new { x.RoleId, x.SkillId, x.ResearchId }).IsUnique().HasFilter(null);
         b.Entity<Research>().HasOne<Goal>().WithMany().HasForeignKey(x => x.GoalId);
         b.Entity<Requirement>().HasOne<Research>().WithMany().HasForeignKey(x => x.ResearchId).OnDelete(DeleteBehavior.Cascade);
@@ -442,4 +461,23 @@ public class Db(DbContextOptions<Db> options) : IdentityDbContext<Member>(option
             foreach (var field in fields.Split(' '))
                 b.Entity(type).HasOne(typeof(Entry)).WithMany().HasForeignKey(field).OnDelete(DeleteBehavior.Restrict);
     }
+}
+
+public class Login:Owned {
+    public Guid Reference {get;set;}=Guid.NewGuid();
+    public DateTime Expires {get;set;}
+    public DateTime? Revoked {get;set;}
+    public DateTime LastActive {get;set;}=DateTime.UtcNow;
+    public string Module {get;set;}="login";
+    public string Address {get;set;}="Unknown";
+    public string Device {get;set;}="{}";
+}
+public class Visit:Owned {
+    public string Event {get;set;}="";
+    public string Address {get;set;}="Unknown";
+}
+public class Points:Owned {
+    public string Source {get;set;}="";
+    public string Type {get;set;}="";
+    public int Amount {get;set;}
 }

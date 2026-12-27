@@ -16,6 +16,8 @@ public record Reference(string Title, string Url, string Date, string Summary);
 public record Need(string Skill, string Category, int Importance);
 public class Mentor(Db db, IHttpClientFactory factory, IConfiguration config, ILogger<Mentor> log)
 {
+    public record Advice(string Summary,string[] Recommendations);
+    public Task<Advice?> Insight(object metrics)=>Ask<Advice>("Analytics","Return JSON summary and recommendations (array of short strings). Use only the supplied aggregate metrics. Include sample size and confidence. Never infer causes, identities or unmeasured facts.",metrics,x=>x.Summary.Length>5&&x.Recommendations.Length is >0 and <=10,false);
     public bool Available => !string.IsNullOrWhiteSpace(config["AI:Key"]);
     public bool Jobs => !string.IsNullOrWhiteSpace(config["Jobs:Key"]) && !string.IsNullOrWhiteSpace(config["Jobs:Id"]);
     public bool Sandbox => config["Judge:Url"]?.StartsWith("https://") == true;
@@ -31,6 +33,7 @@ public class Mentor(Db db, IHttpClientFactory factory, IConfiguration config, IL
         var cutoff = DateTime.UtcNow.AddDays(-7);
         if (cache && await db.Usage.Where(x => x.Hash == hash && x.Success && x.Created > cutoff).OrderByDescending(x => x.Created).FirstOrDefaultAsync() is Generation hit)
             return hit.Result.As<T>();
+        if(await db.Usage.Where(x=>x.Created>=DateTime.UtcNow.Date).SumAsync(x=>x.Tokens)>=rules.TokensPerDay)return null;
         for (int round = 0; round < 2; round++)
         {
             var entry = new Generation { Hash = cache ? hash : "", Model = rules.Model, Task = task };
@@ -272,7 +275,7 @@ public class Mentor(Db db, IHttpClientFactory factory, IConfiguration config, IL
         }
     }
 }
-public class Refresh(IServiceScopeFactory scopes, ILogger<Refresh> log) : BackgroundService
+public class Refresh(IServiceScopeFactory scopes, ILogger<Refresh> log,Presence presence) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stop)
     {
@@ -281,6 +284,7 @@ public class Refresh(IServiceScopeFactory scopes, ILogger<Refresh> log) : Backgr
         {
             try
             {
+                presence.JobState="Running";
                 using var scope = scopes.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<Db>();
                 var ai = scope.ServiceProvider.GetRequiredService<Mentor>();
@@ -301,8 +305,13 @@ public class Refresh(IServiceScopeFactory scopes, ILogger<Refresh> log) : Backgr
                 var ids = await db.Profiles.Where(p => p.Reminders && !p.Member!.Demo && !db.Notifications.Any(n => n.MemberId == p.MemberId && n.Created >= today && n.Route == "daily")).Select(p => p.MemberId).ToListAsync(stop);
                 db.AddRange(ids.Select(id => new Notice { MemberId = id, Title = "Your daily challenge is ready", Route = "daily" }));
                 await db.SaveChangesAsync(stop);
+                var prune=today.AddDays(-90);
+                await db.Logins.Where(x=>x.Expires<prune).ExecuteDeleteAsync(stop);
+                await db.Visits.Where(x=>x.Created<prune).ExecuteDeleteAsync(stop);
+                await db.Usage.Where(x=>x.Created<today.AddDays(-7)&&x.Result!="").ExecuteUpdateAsync(q=>q.SetProperty(x=>x.Result,""),stop);
+                presence.Job=DateTime.UtcNow;presence.JobState="Completed";
             }
-            catch (Exception ex) { log.LogWarning("Refresh unavailable {Type}", ex.GetType().Name); }
+            catch (Exception ex) { presence.JobState="Retry pending"; log.LogWarning("Refresh unavailable {Type}", ex.GetType().Name); }
             await Task.Delay(TimeSpan.FromHours(1), stop);
         }
     }

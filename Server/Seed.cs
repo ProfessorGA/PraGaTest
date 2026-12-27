@@ -49,7 +49,7 @@ Service Metrics~Which metric tracks how long customers wait for an initial reply
         var users = sp.GetRequiredService<UserManager<Member>>();
         if (!await roles.RoleExistsAsync("Admin"))
             await roles.CreateAsync(new IdentityRole("Admin"));
-        if (cfg["Admin:Email"] is string mail && cfg["Admin:Password"] is string pwd && await users.FindByEmailAsync(mail) == null)
+        if (cfg["Admin:Email"] is string {Length:>3} mail && cfg["Admin:Password"] is string pwd && await users.FindByEmailAsync(mail) == null)
         {
             var admin = new Member { Email = mail, UserName = mail, EmailConfirmed = true };
             var r = await users.CreateAsync(admin, pwd);
@@ -59,7 +59,7 @@ Service Metrics~Which metric tracks how long customers wait for an initial reply
         }
         if (await db.Catalog.AnyAsync())
             return;
-        await using var tx = await db.Database.BeginTransactionAsync();
+        
         async Task<Entry> Add(string kind, string name, int? parent = null, string details = "")
         {
             var row = db.Catalog.Local.FirstOrDefault(x => x.Kind == kind && x.Name == name);
@@ -99,7 +99,7 @@ Service Metrics~Which metric tracks how long customers wait for an initial reply
             var x = line.Split('~');
             var skill = await Add("Skill", x[0]);
             skill.Details = x[5];
-            var link = x.Length > 6 ? x[6] : "Editorial demo";
+            var link = x.Length > 6 ? x[6] : "Editorial question bank";
             db.Add(new Item { SkillId = skill.Id, Prompt = x[1], Options = new[] { x[2], x[3], x[4] }.Json(), Answer = x[2], Explanation = x[5], Source = link });
             db.Add(new Item { SkillId = skill.Id, Format = "True or false", Prompt = x[1] + " Proposed answer: " + x[3] + ". Is this appropriate?", Options = new[] { "True", "False" }.Json(), Answer = "False", Explanation = x[5], Source = link, Difficulty = "Beginner" });
             db.Add(new Item { SkillId = skill.Id, Format = "Scenario", Prompt = x[1] + " A colleague suggests “" + x[4] + "”. Explain what you would do instead and why.", Answer = Study.Keywords(x[2] + " " + x[5]), Explanation = x[2] + ". " + x[5], Source = link, Difficulty = "Advanced" });
@@ -108,7 +108,7 @@ Service Metrics~Which metric tracks how long customers wait for an initial reply
         var code = await Add("Skill", "C#");
         db.Add(new Item { SkillId = code.Id, Format = "Coding", Prompt = "In C#, read one line of space-separated integers and print the sum of distinct even values. Sample input: 2 2 3 4. Expected output: 6.", Answer = "Filter by parity, apply Distinct and sum using a long accumulator.", Explanation = "Use a HashSet to track values already added. Handle zero, negative numbers and duplicates.", Tests = """[["2 2 3 4","6"],["1 3","0"],["-2 4 4 0","2"]]""", Difficulty = "Advanced" });
         await db.SaveChangesAsync();
-        await tx.CommitAsync();
+        
     }
     public static async Task<Member> Sample(Db db, UserManager<Member> users, int index)
     {
@@ -134,7 +134,7 @@ Service Metrics~Which metric tracks how long customers wait for an initial reply
         {
             var time = today.AddDays(-d).AddHours(10);
             var s = new Attempt { MemberId = id, GoalId = g.Id, Mode = d == 12 ? "Initial assessment" : d == 7 ? "Weekly assessment" : d % 3 == 0 ? "Topic practice" : "Daily challenge", Created = time, Submitted = time.AddMinutes(8), Seconds = 480, Accuracy = 80, Readiness = 72 - (d - 1) * 6 / 7, Practical = 68, Interview = 71, Consistency = Math.Min(100, (13 - d) * 15), Xp = 200 + (d == 7 ? 50 : 0), Breakdown = new[] { 80, 68, 70, 70, 66, 74 }.Json() };
-            db.Add(s);
+            db.Add(s); db.Add(new Points{MemberId=id,Type=s.Mode,Amount=s.Xp,Created=time,Source="sample-"+d});
             await db.SaveChangesAsync();
             var j = 0;
             foreach (var r in req)
