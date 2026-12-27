@@ -1,9 +1,12 @@
 # Relational model
 
-The [SQL Server deployment script](schema.sql) is generated from the EF Core migrations. This diagram shows the principal domain relationships. Identity also maintains external logins, token stores and role claims.
+The [PostgreSQL deployment script](schema.sql) is generated from the EF Core migrations. This diagram shows the principal domain relationships. Identity also maintains external logins, token stores and role claims.
 
 ```mermaid
 erDiagram
+ AspNetUsers ||--o{ Logins : authenticates
+ AspNetUsers ||--o{ Visits : records
+ AspNetUsers ||--o{ Ledger : credits
  AspNetUsers ||--o| Profiles : has
  AspNetUsers ||--o{ AspNetUserRoles : assigned
  AspNetRoles ||--o{ AspNetUserRoles : grants
@@ -54,8 +57,10 @@ erDiagram
 
 - Catalog has typed rows for industries, professions, roles, skills, levels, badges, reading material, and settings. ParentId links profession to industry, role to profession, article to skill and optional scoring override to role. A filtered unique index on Goals enforces one active goal per user.
 - Requirements with a null ResearchId are editorial mappings. A completed market fetch writes a dated snapshot and its requirements in one transaction. The source list is stored as JSON.
-- Sessions stores attempts of every kind. A non-null period is unique by member for daily and weekly sessions. Submitted rows form the XP ledger and readiness history. Scores stores each skill change. Streaks, ranks, and levels are derived from submitted attempts. The rowversion protects saves and finalization.
+- Sessions stores attempts of every kind. A non-null period is unique by member for daily and weekly sessions. Submitted rows retain total XP and readiness. Ledger stores separate credits with a unique member and source reference. Scores stores each skill change. Streaks, ranks, and levels are derived from submitted attempts. PostgreSQL xmin optimistic concurrency protects saves and finalization.
 - Answers is the session-question join and stores flags, submissions, evaluations and explanations. Questions contains versioned prompts with JSON options and coding test vectors. New versions preserve old evaluations. The browser receives an explicit redacted projection until submission.
 - Each Roadmap row is one activity. Goal, cycle, day and kind are unique together. A completed activity keeps its Done timestamp across replanning.
 - Server time is UTC. Identity handles authentication, token validation and role membership. Learner endpoints derive ownership from authenticated claims. No stored resume files are required.
 
+
+- Logins stores revocable device sessions and Visits records sign-in outcomes. Active SignalR connections are ephemeral. DataProtectionKeys stores the protected key ring. Logs records administrator actions and Usage holds provider metrics.

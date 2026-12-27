@@ -1,12 +1,12 @@
 # HTTP and real-time interface
 
-All endpoints except authentication require an ASP.NET Core Identity application cookie. Send mutations from the same origin with `X-Forge: 1`. Cross-origin requests are not enabled. Use JSON unless otherwise marked. Failures use HTTP 400 for invalid input, 401 for missing authentication, 403 for forbidden operations, 409 for database conflicts, and 429 for throttling. Validation messages appear in the error property. Development exposes [OpenAPI JSON](http://localhost:5186/openapi/v1.json).
+All /api endpoints except authentication require an ASP.NET Core Identity application cookie. Send mutations from the same origin with `X-Forge: 1`. The production allowlist uses PublicUrl. Use same-origin Vercel rewrites for cookie sessions. Use JSON unless otherwise marked. Failures use HTTP 400 for invalid input, 401 for missing authentication, 403 for forbidden operations, 409 for database conflicts, and 429 for throttling. Validation messages appear in the error property. Development exposes [OpenAPI JSON](http://localhost:5190/openapi/v1.json).
 
 | Method and path | Inputs and result |
 | --- | --- |
-| GET /api/auth/status | Authentication, admin and local demo availability |
+| GET /api/auth/status | Authentication, admin, mail and local demo availability |
 | POST /api/auth/demo/{index} | Development only. 0–4 creates a new isolated demo account and signs in |
-| POST /api/auth/register | email, password. Starts verification |
+| POST /api/auth/register | fullName, email, password, confirm, accept. Starts verification |
 | POST /api/auth/resend | email. Issues another verification link |
 | POST /api/auth/verify | email, token |
 | POST /api/auth/login | email, password, remember |
@@ -28,10 +28,20 @@ All endpoints except authentication require an ASP.NET Core Identity application
 | POST /api/pin/{entryId} | Toggles a bookmark |
 | POST /api/read | Marks notifications as read |
 | POST /api/report | itemId and note |
-| GET /api/board | scope is Global, Industry, Profession or Target role. period is Weekly, Monthly or All time |
-| GET /api/admin/?page=1 | Admin only. User page, configuration, mappings, questions, reports, usage and audit rows |
+| GET /api/board | scope is Global, Industry, Profession or Target role. period is Weekly, Monthly or All time. Optional industry, profession, role, search and page |
+| GET /api/admin?page=1 | Admin only. User page, configuration, mappings, questions, reports, usage and audit rows |
 | POST /api/admin/{action} | Admin only. Actions are member, entry, mapping, question, issue, notice and settings. Send the corresponding record. Omit id for a new record |
-| SignalR /board | Authenticated clients listen for changed and fetch their own filtered standings |
+| GET /health and /ready | Public liveness and PostgreSQL readiness |
+| POST /api/draft | Onboarding step, profile, goal, skills and industry. Only while onboarding |
+| GET /api/devices | Last 50 sessions of the caller |
+| POST /api/devices/revoke | Session reference or all set to true |
+| GET /api/admin/monitor | UTC from and until (exclusive), optional numeric industry, profession, role and skill. Returns live users, totals, system and period analysis |
+| GET /api/admin/person/{id} | Authorized learner history, devices, evidence and XP ledger |
+| POST /api/admin/person/{id}/revoke | Reference or all flag |
+| POST /api/admin/person/{id}/reset | Starts delivery to the verified account address |
+| POST /api/admin/insight | Date range and optional cohort IDs or person. Consent required for individual analysis |
+| POST /api/admin/export | Audits the report format and target before local file creation |
+| SignalR /board | Authenticated long polling. Heartbeat accepts module, secondsIdle and allowed device JSON. The changed event triggers a fresh filtered ranking query |
 
 ### Example session
 
@@ -49,5 +59,4 @@ All endpoints except authentication require an ASP.NET Core Identity application
 
 Skill ID 0 uses the active role. Obtain all catalog IDs from state, including parent relationships for onboarding. The server controls counts for Initial assessment, Daily challenge and Weekly assessment. A timed session allows 90 seconds per question. The server rejects late answer edits. Submit the saved answers to obtain results even after time expires.
 
-Daily and weekly periods follow UTC with Monday week boundaries. The state response includes the most recent 250 sessions. Leaderboards show the top 100 plus the current learner. Administrator user pages contain 50 records. The review list contains the newest 500 question versions and the latest 100 reports, provider calls and audit records.
-
+Daily and weekly periods follow UTC with Monday week boundaries. The state response includes the most recent 250 sessions. Rankings use 20 rows per page and provide total, matches and myRank. The monitor returns the matching learner population. The review list contains the newest 500 question versions and the latest 100 reports, provider calls and audit records.
