@@ -17,6 +17,10 @@ The 14 .NET cases cover scoring, multi-select correctness, streaks, duplicate de
 
 The 12 browser journeys exercise registration, confirmation, duplicate emails, reset and session restoration, profile drafts, assessment setup, redaction before submission, history after a role change, daily work, weekly structure, practice modes, roadmap and lessons, bookmarks, notifications, account deletion, responsive navigation, administrator access and exports. The V2 journey checks two tabs and a second sign-in, counting one unique online learner, session metadata, one-device revocation, all-device logout, all eight learner tabs and report content. It also checks the 12 scope/period combinations, mismatched cohorts, privacy opt-out, duplicate XP prevention and denied external analysis without consent.
 
+In additional local checks, an API request submitted a correct answer, the open weekly leaderboard updated through SignalR and preserved the selected target role and period. The ledger received positive XP. Suspending the learner invalidated the active session and reactivation allowed a fresh login. The temporary learner was deleted.
+
+A raw PostgreSQL client initially rejected the encoding marker emitted by the EF script generator. The checked-in SQL is UTF-8 without that marker. Running it twice on a new isolated database yielded the same 29 tables, 76 indexes and one migration record on each pass. The temporary database was removed.
+
 ## Defensive checks
 
 - A missing login returned 401 for learner data. A learner received 403 for admin calls. Cross-account session reads failed. A state change without the required header failed. Closed assessment changes failed. Unsupported résumé formats and invalid avatar content were rejected. The local API returned 429 after exhausting its request budget.
