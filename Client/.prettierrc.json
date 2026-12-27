@@ -1,0 +1,10 @@
+{
+  "printWidth": 108,
+  "singleQuote": true,
+  "overrides": [
+    {
+      "files": ["src/app.html", "src/admin.html"],
+      "options": { "parser": "angular", "htmlWhitespaceSensitivity": "ignore" }
+    }
+  ]
+}

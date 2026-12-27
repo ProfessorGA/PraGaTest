@@ -1,0 +1,2111 @@
+<ng-template #brand>
+  <button class="brand" (click)="go(auth.signedIn ? 'dashboard' : 'home')">
+    <img src="/forge.svg" alt="" />
+    CareerForge
+    <span>AI</span>
+  </button>
+</ng-template>
+<ng-template #avatar>
+  @if (s.profile?.picture) {
+    <img class="avatar" [src]="s.profile.picture" alt="" />
+  } @else if (s.demo && s.profile?.name === 'Alen') {
+    <img class="avatar" src="/alen.svg" alt="" />
+  } @else {
+    <span class="avatar">{{ (s.profile?.name || 'A')[0] }}</span>
+  }
+</ng-template>
+@if (alert) {
+  <div class="toast" role="status" [class.error]="error">
+    <lucide-icon [name]="error ? 'info' : 'circle-check'"></lucide-icon>
+    {{ alert }}
+    <button aria-label="Dismiss" (click)="alert = ''"><lucide-icon name="x" /></button>
+  </div>
+}
+@if (working) {
+  <div class="loading"></div>
+}
+@if (!ready) {
+  <div class="splash"></div>
+} @else if (!pages[route]) {
+  <div class="public">
+    <header>
+      <ng-container *ngTemplateOutlet="brand" />
+      <div class="flex">
+        <button class="ghost" (click)="go('login')">Sign in</button>
+        <button class="primary" (click)="go('register')">Get started</button>
+      </div>
+    </header>
+    @if (route === 'home') {
+      <div class="landing">
+        <span class="pill">
+          <lucide-icon name="sparkles" />
+          Personal career mentor
+        </span>
+        <h1>
+          Know your gaps.
+          <br />
+          Build your next career.
+        </h1>
+        <p>Assess your skills, follow a personalized learning plan and practice for your next interview.</p>
+        <div class="flex">
+          <button class="primary" (click)="go(auth.signedIn ? 'dashboard' : 'register')">
+            {{ auth.signedIn ? 'My dashboard' : 'Create account' }}
+            <lucide-icon name="arrow-right" />
+          </button>
+          @if (auth.demo) {
+            <button class="outline" (click)="dialog('demo')">Explore demo</button>
+          }
+        </div>
+      </div>
+    } @else {
+      <form class="card auth stack" (ngSubmit)="authAction()">
+        <h2>
+          {{
+            {
+              login: 'Welcome back',
+              register: 'Create your account',
+              verify: 'Verify email',
+              forgot: 'Forgot password?',
+              reset: 'Reset password',
+              resend: 'Verify your account',
+            }[route]
+          }}
+        </h2>
+        @if (mail) {
+          <p>{{ mail.message }}</p>
+          @if (mail.route) {
+            <button class="primary" type="button" (click)="go(mail.route)">
+              Open {{ route === 'forgot' ? 'reset' : 'verification' }} link
+            </button>
+          }
+        } @else {
+          <label>
+            Email address
+            <input
+              name="email"
+              type="email"
+              required
+              [readOnly]="!!form.token"
+              autocomplete="email"
+              [(ngModel)]="form.email"
+            />
+          </label>
+          @if (['login', 'register', 'reset'].includes(route)) {
+            <label>
+              {{ route === 'reset' ? 'New password' : 'Password' }}
+              <input
+                name="password"
+                type="password"
+                required
+                [autocomplete]="route === 'login' ? 'current-password' : 'new-password'"
+                [(ngModel)]="form.password"
+              />
+            </label>
+            @if (route !== 'login') {
+              <small>Use at least 10 characters with uppercase, lowercase, a number and a symbol.</small>
+            }
+          }
+          @if (route === 'login') {
+            <div class="between">
+              <label class="inline">
+                <input type="checkbox" name="remember" [(ngModel)]="form.remember" />
+                Remember me
+              </label>
+              <a href="#/forgot">Forgot password?</a>
+            </div>
+          }
+          <button class="primary" [disabled]="working">
+            {{
+              {
+                login: 'Sign in',
+                register: 'Create account',
+                verify: 'Verify email',
+                forgot: 'Send reset link',
+                reset: 'Save password',
+                resend: 'Send verification link',
+              }[route]
+            }}
+          </button>
+        }
+        @if (route === 'login') {
+          <a href="#/register">Create account</a>
+          <a href="#/resend">Resend verification email</a>
+        } @else {
+          <a href="#/login">Back to sign in</a>
+        }
+        @if (auth.demo) {
+          <button type="button" class="outline" (click)="dialog('demo')">Try a demo profile</button>
+        }
+      </form>
+    }
+  </div>
+} @else if (route === 'admin') {
+  <admin-portal (leave)="logout()" (theme)="theme()" />
+} @else {
+  <div
+    class="shell"
+    [class.compact]="collapsed"
+    [class.focus]="(route === 'session' && !session?.submitted) || (route === 'onboarding' && !s.profile)"
+  >
+    @if (drawer) {
+      <div class="overlay" (click)="drawer = false"></div>
+    }
+    <aside [class.open]="drawer">
+      <ng-container *ngTemplateOutlet="brand" />
+      <nav>
+        @for (group of sections; track group.label) {
+          <div class="navgroup">
+            <div class="navlabel">{{ group.label }}</div>
+            @for (item of group.items; track item[0]) {
+              <a
+                [href]="'#/' + item[0]"
+                [title]="item[1]"
+                (click)="close()"
+                [class.active]="
+                  route === item[0] ||
+                  (route === 'lesson' && item[0] === 'learn') ||
+                  (['daily', 'weekly', 'initial'].includes(route) && item[0] === 'assessments')
+                "
+              >
+                <lucide-icon [name]="item[2]" />
+                <span>{{ item[1] }}</span>
+              </a>
+            }
+          </div>
+        }
+      </nav>
+      <div class="sidefoot">
+        @if (s.demo) {
+          <button class="demobtn" (click)="dialog('demo')" title="Switch demo profile">
+            <lucide-icon name="layers" />
+            <span>Demo mode</span>
+            <lucide-icon name="chevron-down" />
+          </button>
+        }
+        <a href="#/settings" title="Settings" [class.active]="route === 'settings'">
+          <lucide-icon name="settings" />
+          <span>Settings</span>
+        </a>
+      </div>
+    </aside>
+    <div class="workspace">
+      <header class="top">
+        <div class="flex">
+          <button class="icon desktop" aria-label="Collapse navigation" (click)="collapsed = !collapsed">
+            <lucide-icon name="panel-left" />
+          </button>
+          <button class="icon mobile" aria-label="Open navigation" (click)="drawer = true">
+            <lucide-icon name="menu" />
+          </button>
+          <i class="divide"></i>
+          <b>{{ route === 'session' && session?.submitted ? 'Results' : pages[route] }}</b>
+        </div>
+        <div class="right">
+          @if (s.profile) {
+            <button class="reward" (click)="go('achievements')">
+              <lucide-icon class="flame" name="flame" />
+              {{ s.streak }}
+              <span>day streak</span>
+            </button>
+            <button class="reward" (click)="go('leaderboard')">
+              <lucide-icon class="zap" name="zap" />
+              {{ s.xp | number }}
+              <span>XP</span>
+            </button>
+            <i class="divide"></i>
+          }
+          <button class="icon" aria-label="Toggle color theme" (click)="theme()">
+            <lucide-icon [name]="dark ? 'sun' : 'moon'" />
+          </button>
+          @if (s.profile) {
+            <button class="icon bell" aria-label="Notifications" (click)="go('notifications')">
+              <lucide-icon name="bell" />
+              @if (unread) {
+                <i></i>
+              }
+            </button>
+          }
+          <div class="account">
+            <button class="flex" aria-label="Account menu" (click)="menu = !menu">
+              <ng-container *ngTemplateOutlet="avatar" />
+              <strong>{{ s.profile?.name?.split(' ')[0] || 'Account' }}</strong>
+              <lucide-icon name="chevron-down" />
+            </button>
+            @if (menu) {
+              <div class="dropdown card">
+                @if (s.profile) {
+                  <button (click)="go('profile')">
+                    <lucide-icon name="user-round" />
+                    My profile
+                  </button>
+                  <button (click)="go('settings')">
+                    <lucide-icon name="settings" />
+                    Settings
+                  </button>
+                }
+                @if (auth.demo) {
+                  <button (click)="dialog('demo')">
+                    <lucide-icon name="layers" />
+                    Demo profiles
+                  </button>
+                }
+                <button (click)="logout()">
+                  <lucide-icon name="log-out" />
+                  Sign out
+                </button>
+              </div>
+            }
+          </div>
+        </div>
+      </header>
+      <main [attr.data-route]="route">
+        @switch (route) {
+          @case ('dashboard') {
+            <div class="welcome between">
+              <div>
+                <h1>
+                  Welcome back, {{ s.profile.name.split(' ')[0] }}!
+                  <span class="wave">👋</span>
+                </h1>
+                <div class="target">
+                  <span>Target role</span>
+                  <b>{{ role }}</b>
+                  <button (click)="go('onboarding/4')" title="Change target role">
+                    <lucide-icon name="pencil" />
+                  </button>
+                </div>
+              </div>
+              <button class="primary" (click)="go('practice')">
+                <lucide-icon name="play" />
+                Start practice
+              </button>
+            </div>
+            <div class="dash grid">
+              <section class="hero">
+                <div class="flex">
+                  <h3>Career readiness</h3>
+                  <button title="How your score works" (click)="dialog('score')">
+                    <lucide-icon name="info" />
+                  </button>
+                </div>
+                <div class="score">
+                  {{ latest ? (stats.score ?? latest.readiness) : '—' }}
+                  <span>/ 100</span>
+                  @if (increase) {
+                    <span class="gain">
+                      <lucide-icon [name]="increase > 0 ? 'trending-up' : 'arrow-down'" />
+                      {{ increase > 0 ? '+' : '' }}{{ increase }} this week
+                    </span>
+                  }
+                </div>
+                <div class="bar"><i [style.width.%]="latest?.readiness || 0"></i></div>
+                <button class="herocta" (click)="go(latest ? 'gaps' : 'initial')">
+                  {{ latest ? 'View skill gaps' : 'Take initial assessment' }}
+                  <lucide-icon name="arrow-right" />
+                </button>
+              </section>
+              <section class="card daily">
+                <div class="between">
+                  <h3>Daily challenge</h3>
+                  <span class="bonus">
+                    <lucide-icon name="zap" />
+                    {{ daily?.submitted ? '+' + daily.xp : 'Up to ' + (s.dailyCount * 15 + 20) }} XP
+                  </span>
+                </div>
+                <div class="dailybody">
+                  <div>
+                    <b>{{ daily?.submitted ? 'Challenge complete' : s.dailyCount + ' questions' }}</b>
+                    <div class="flex muted">
+                      <lucide-icon name="clock-3" />
+                      {{
+                        daily?.submitted
+                          ? daily.accuracy + '% accuracy'
+                          : '~' + Math.ceil(s.dailyCount * 1.5) + ' min'
+                      }}
+                    </div>
+                  </div>
+                  <img src="/bolt.svg" alt="" />
+                </div>
+                <button class="soft" (click)="daily ? go('session/' + daily.id) : start('Daily challenge')">
+                  {{ daily?.submitted ? 'View results' : daily ? 'Resume challenge' : 'Start challenge' }}
+                  <lucide-icon name="arrow-right" />
+                </button>
+              </section>
+              <section class="card today">
+                <div class="between">
+                  <h3>Today's plan</h3>
+                  <a href="#/roadmap">
+                    View roadmap
+                    <lucide-icon name="arrow-right" />
+                  </a>
+                </div>
+                <div class="flex planprogress">
+                  <div class="bar">
+                    <i [style.width.%]="(100 * done(currentDay)) / tasks(currentDay).length"></i>
+                  </div>
+                  <small>{{ done(currentDay) }} of {{ tasks(currentDay).length }} completed</small>
+                </div>
+                @if (!latest) {
+                  <div class="callout between">
+                    <div>
+                      <b>Set your baseline</b>
+                      <p>Begin with 10 assessment questions.</p>
+                    </div>
+                    <button class="primary sm" (click)="go('initial')">Get started</button>
+                  </div>
+                }
+                <ng-container *ngTemplateOutlet="taskList; context: { $implicit: currentDay }" />
+              </section>
+              <section class="card radar">
+                <div class="between">
+                  <h3>Skill overview</h3>
+                  <a href="#/analytics">
+                    Details
+                    <lucide-icon name="arrow-right" />
+                  </a>
+                </div>
+                <ng-container *ngTemplateOutlet="radarChart" />
+              </section>
+              <section class="card">
+                <div class="between">
+                  <h3>Weekly progress</h3>
+                  <a href="#/analytics">
+                    Analytics
+                    <lucide-icon name="arrow-right" />
+                  </a>
+                </div>
+                <div class="chart">
+                  @for (x of records.slice(0, 7).reverse(); track x.id) {
+                    <div>
+                      <b>{{ x.accuracy }}%</b>
+                      <i [style.height.%]="x.accuracy * 0.74" [title]="x.mode"></i>
+                      <small>{{ x.submitted | date: 'EEE' }}</small>
+                    </div>
+                  } @empty {
+                    <p>Complete a session to see your progress.</p>
+                  }
+                </div>
+                <div class="between divider">
+                  <span>Weekly assessment</span>
+                  <button class="soft sm" (click)="go('weekly')">
+                    {{ weekly?.submitted ? 'Review' : 'Open' }}
+                    <lucide-icon name="arrow-right" />
+                  </button>
+                </div>
+              </section>
+              <section class="card">
+                <div class="between">
+                  <h3>Achievements</h3>
+                  <a href="#/achievements">
+                    View all
+                    <lucide-icon name="arrow-right" />
+                  </a>
+                </div>
+                @for (b of s.awards.slice(-3).reverse(); track b.id) {
+                  <div class="line">
+                    <span class="tile orange"><lucide-icon name="award" /></span>
+                    <b>{{ name(b.badgeId) }}</b>
+                  </div>
+                } @empty {
+                  <p>Complete your first assessment to unlock a badge.</p>
+                }
+                <div class="divider between">
+                  <a href="#/leaderboard">Global #{{ board.global || '—' }}</a>
+                  <a href="#/leaderboard">Industry #{{ board.industry || '—' }}</a>
+                </div>
+              </section>
+              <section class="card">
+                <div class="between">
+                  <h3>Recommended for you</h3>
+                  <a href="#/learn">
+                    Lessons
+                    <lucide-icon name="arrow-right" />
+                  </a>
+                </div>
+                @for (x of priority.slice(0, 3); track x.id) {
+                  <button class="line wide" (click)="go('lesson/' + x.id)">
+                    <span class="tile"><lucide-icon name="book-open" /></span>
+                    {{ x.name }}
+                    <span class="end">{{ x.score ?? 'Untested' }}{{ x.score != null ? '%' : '' }}</span>
+                    <lucide-icon name="chevron-right" />
+                  </button>
+                }
+              </section>
+              <section class="card">
+                <h3>Knowledge hub</h3>
+                @for (e of articles.slice(0, 2); track e.id) {
+                  <button class="line" (click)="go('hub')">
+                    {{ e.name }}
+                    <lucide-icon name="chevron-right" />
+                  </button>
+                }
+                <small>{{ articles[0]?.kind === 'News' ? 'Source feed' : 'Demo reading list' }}</small>
+              </section>
+            </div>
+          }
+          @case ('onboarding') {
+            <form class="card setup stack" (ngSubmit)="saveProfile()">
+              <div class="between">
+                <h2>{{ steps[step - 1] }}</h2>
+                <small>Step {{ step }} of 5</small>
+              </div>
+              <div class="steps">
+                @for (label of steps; track label; let n = $index) {
+                  <button
+                    type="button"
+                    [class.current]="step >= n + 1"
+                    [disabled]="!s.profile && n >= step"
+                    (click)="step = n + 1"
+                  >
+                    {{ label }}
+                  </button>
+                }
+              </div>
+              @switch (step) {
+                @case (1) {
+                  <label>
+                    Profile picture
+                    <input type="file" accept="image/png,image/jpeg,image/webp" (change)="photo($event)" />
+                  </label>
+                  @if (profile.picture) {
+                    <img class="avatar" [src]="profile.picture" alt="Profile preview" />
+                  }
+                  <div class="fields">
+                    <label>
+                      Full name
+                      <input name="name" required maxlength="90" [(ngModel)]="profile.name" />
+                    </label>
+                    <label>
+                      Age (optional)
+                      <input name="age" type="number" min="1" max="120" [(ngModel)]="profile.age" />
+                    </label>
+                    <label>
+                      Country
+                      <input name="country" required [(ngModel)]="profile.country" />
+                    </label>
+                    <label>
+                      Location
+                      <input name="location" required [(ngModel)]="profile.location" />
+                    </label>
+                    <label>
+                      Preferred language
+                      <input name="language" required [(ngModel)]="profile.language" />
+                    </label>
+                    <label>
+                      Employment status
+                      <select name="status" [(ngModel)]="profile.employment">
+                        @for (
+                          o of ['Employed', 'Self-employed', 'Looking for work', 'Student', 'Career break'];
+                          track o
+                        ) {
+                          <option>{{ o }}</option>
+                        }
+                      </select>
+                    </label>
+                  </div>
+                }
+                @case (2) {
+                  <div class="fields">
+                    <label>
+                      Industry
+                      <select
+                        name="industry"
+                        required
+                        [(ngModel)]="profile.industryId"
+                        (change)="profile.professionId = null; profile.currentRoleId = null"
+                      >
+                        <option [ngValue]="undefined">Choose industry</option>
+                        @for (x of cat('Industry'); track x.id) {
+                          <option [ngValue]="x.id">{{ x.name }}</option>
+                        }
+                      </select>
+                    </label>
+                    <label>
+                      Profession
+                      <select
+                        name="profession"
+                        required
+                        [(ngModel)]="profile.professionId"
+                        (change)="profile.currentRoleId = null"
+                      >
+                        <option [ngValue]="undefined">Choose profession</option>
+                        @for (x of cat('Profession', profile.industryId); track x.id) {
+                          <option [ngValue]="x.id">{{ x.name }}</option>
+                        }
+                      </select>
+                    </label>
+                    <label>
+                      Current role
+                      <select name="current" required [(ngModel)]="profile.currentRoleId">
+                        <option [ngValue]="undefined">Choose role</option>
+                        @for (x of cat('Role', profile.professionId); track x.id) {
+                          <option [ngValue]="x.id">{{ x.name }}</option>
+                        }
+                      </select>
+                    </label>
+                    <label>
+                      Education
+                      <input name="education" [(ngModel)]="profile.education" />
+                    </label>
+                    <label>
+                      Years of experience
+                      <input
+                        name="years"
+                        type="number"
+                        min="0"
+                        max="85"
+                        step=".5"
+                        required
+                        [(ngModel)]="profile.years"
+                      />
+                    </label>
+                    <label>
+                      Relevant experience (years)
+                      <input
+                        name="relevant"
+                        type="number"
+                        min="0"
+                        [max]="profile.years"
+                        step=".5"
+                        required
+                        [(ngModel)]="profile.relevant"
+                      />
+                    </label>
+                  </div>
+                  <label>
+                    Current responsibilities
+                    <textarea name="responsibilities" [(ngModel)]="profile.responsibilities"></textarea>
+                  </label>
+                  <label>
+                    Projects
+                    <textarea name="projects" [(ngModel)]="profile.projects"></textarea>
+                  </label>
+                }
+                @case (3) {
+                  <input
+                    name="search"
+                    placeholder="Search skills, tools or certifications"
+                    [(ngModel)]="search"
+                  />
+                  <div class="chips">
+                    @for (x of availableSkills.slice(0, 14); track x.id) {
+                      <button type="button" class="soft sm" (click)="addSkill(x.id)">
+                        <lucide-icon name="plus" />
+                        {{ x.name }}
+                      </button>
+                    } @empty {
+                      <small>No more matching catalog entries.</small>
+                    }
+                  </div>
+                  @for (x of claims; track x.skillId; let i = $index) {
+                    <div class="between">
+                      <b>{{ name(x.skillId) }}</b>
+                      <div class="flex">
+                        <select [name]="'skill' + i" [(ngModel)]="x.level">
+                          @for (l of levels; track l; let j = $index) {
+                            <option [ngValue]="j + 1">{{ l }}</option>
+                          }
+                        </select>
+                        <button type="button" aria-label="Remove skill" (click)="claims.splice(i, 1)">
+                          <lucide-icon name="x" />
+                        </button>
+                      </div>
+                    </div>
+                  }
+                }
+                @case (4) {
+                  <p>
+                    You can change your active target later. Your previous assessments and achievements stay
+                    in your history.
+                  </p>
+                  <div class="fields">
+                    <label>
+                      Target industry
+                      <select
+                        name="targetIndustry"
+                        required
+                        [(ngModel)]="targetIndustry"
+                        (change)="goal.roleId = null"
+                      >
+                        <option [ngValue]="0">All industries</option>
+                        @for (x of cat('Industry'); track x.id) {
+                          <option [ngValue]="x.id">{{ x.name }}</option>
+                        }
+                      </select>
+                    </label>
+                    <label>
+                      Target job role
+                      <select name="targetRole" required [(ngModel)]="goal.roleId">
+                        <option [ngValue]="undefined">Select role</option>
+                        @for (x of targets; track x.id) {
+                          <option [ngValue]="x.id">{{ x.name }}</option>
+                        }
+                      </select>
+                    </label>
+                    <label>
+                      Experience level
+                      <select name="level" required [(ngModel)]="goal.levelId">
+                        <option [ngValue]="undefined">Select level</option>
+                        @for (x of cat('Level'); track x.id) {
+                          <option [ngValue]="x.id">{{ x.name }}</option>
+                        }
+                      </select>
+                    </label>
+                    <label>
+                      Preferred location
+                      <input name="targetLocation" required [(ngModel)]="goal.location" />
+                    </label>
+                    <label>
+                      Preparation days
+                      <input
+                        type="number"
+                        name="duration"
+                        required
+                        min="1"
+                        max="730"
+                        [(ngModel)]="goal.days"
+                      />
+                    </label>
+                    <label>
+                      Daily minutes
+                      <input
+                        type="number"
+                        name="minutes"
+                        min="5"
+                        max="720"
+                        required
+                        [(ngModel)]="goal.minutes"
+                      />
+                    </label>
+                  </div>
+                  <label class="inline">
+                    <input name="allow" type="checkbox" [(ngModel)]="profile.consent" />
+                    Allow external providers to process career goals, skills, experience, answers and
+                    tutoring questions for market research and coaching. Résumé consent is separate.
+                  </label>
+                }
+                @case (5) {
+                  <p>
+                    Optional · Upload a text PDF or DOCX up to 5 MB. The document is processed in memory.
+                    Review the draft before applying it.
+                  </p>
+                  <label class="inline">
+                    <input name="resumeConsent" type="checkbox" [(ngModel)]="resumeConsent" />
+                    Allow the external AI provider to process this résumé
+                  </label>
+                  <input type="file" accept=".pdf,.docx" (change)="upload($event)" />
+                  @if (resume) {
+                    <div class="callout stack">
+                      <b>{{ resume.source }}</b>
+                      <p>{{ resume.preview }}</p>
+                      @for (
+                        key of ['name', 'years', 'education', 'responsibilities', 'projects'];
+                        track key
+                      ) {
+                        <label>
+                          {{ key | titlecase }}
+                          <input
+                            [name]="key"
+                            [type]="key === 'years' ? 'number' : 'text'"
+                            [(ngModel)]="resume.data[key]"
+                          />
+                        </label>
+                      }
+                      <p>{{ resume.data.skills.join(', ') }}</p>
+                      <button type="button" class="soft" (click)="applyResume()">
+                        Apply to draft and review
+                      </button>
+                    </div>
+                  }
+                }
+              }
+              <div class="between">
+                <button
+                  type="button"
+                  class="outline"
+                  (click)="step > 1 ? (step = step - 1) : s.profile ? go('profile') : logout()"
+                >
+                  Back
+                </button>
+                <button class="primary" [disabled]="working">
+                  {{ step === 5 ? 'Save profile' : 'Continue' }}
+                  <lucide-icon name="arrow-right" />
+                </button>
+              </div>
+            </form>
+          }
+
+          @case ('practice') {
+            <div class="heading">
+              <h1>Practice center</h1>
+              <p>Choose your focus and set your own pace.</p>
+            </div>
+            @if (activeSession) {
+              <div class="callout between">
+                <b>{{ activeSession.mode }} in progress</b>
+                <button class="soft" (click)="go('session/' + activeSession.id)">Resume session</button>
+              </div>
+            }
+            <div class="grid split">
+              <div class="card stack">
+                <h3>Practice mode</h3>
+                <div class="modegrid">
+                  @for (m of modes; track m; let i = $index) {
+                    <button
+                      [class.selected]="practice.mode === m"
+                      (click)="practice.mode = m; practice.format = 'Mixed'; practice.skillId = 0"
+                    >
+                      <lucide-icon
+                        [name]="
+                          [
+                            'sparkles',
+                            'target',
+                            'book-open',
+                            'refresh-cw',
+                            'briefcase-business',
+                            'layers',
+                            'code-xml',
+                            'history',
+                            'graduation-cap',
+                            'trending-up',
+                          ][i]
+                        "
+                      />
+                      {{ m }}
+                    </button>
+                  }
+                </div>
+                @if (practice.mode === 'Latest trends' && !cat('News').length) {
+                  <p>Live updates unavailable. This session uses demo topics.</p>
+                }
+                <p>
+                  {{
+                    s.ai && s.profile.consent
+                      ? 'AI assistance enabled. Generated drafts are labeled in your review.'
+                      : 'Demo question bank · adaptive selection'
+                  }}
+                </p>
+              </div>
+              <div class="card stack">
+                <h3>Session settings</h3>
+                <label>
+                  Topic
+                  <select [(ngModel)]="practice.skillId">
+                    <option [ngValue]="0">All target skills</option>
+                    @for (x of cat('Skill'); track x.id) {
+                      <option [ngValue]="x.id">{{ x.name }}</option>
+                    }
+                  </select>
+                </label>
+                <datalist id="subtopics">
+                  @for (x of cat('Concept', practice.skillId); track x.id) {
+                    <option [value]="x.name"></option>
+                  }
+                </datalist>
+                <label>
+                  Subtopic
+                  <input
+                    list="subtopics"
+                    placeholder="Optional focus"
+                    [(ngModel)]="practice.topic"
+                    maxlength="90"
+                  />
+                </label>
+                <label>
+                  Difficulty
+                  <select [(ngModel)]="practice.difficulty">
+                    @for (l of ['Adaptive', 'Beginner', 'Intermediate', 'Advanced']; track l) {
+                      <option>{{ l }}</option>
+                    }
+                  </select>
+                </label>
+                <label>
+                  Question type
+                  <select [(ngModel)]="practice.format">
+                    @for (t of types; track t) {
+                      <option>{{ t }}</option>
+                    }
+                  </select>
+                </label>
+                <label>
+                  Questions
+                  <input type="number" min="1" max="30" [(ngModel)]="practice.count" />
+                </label>
+                <label class="inline">
+                  <input type="checkbox" [(ngModel)]="practice.timed" />
+                  Timed · 90 seconds per question
+                </label>
+                <button class="primary" (click)="start()" [disabled]="working">
+                  Start session
+                  <lucide-icon name="arrow-right" />
+                </button>
+              </div>
+            </div>
+          }
+          @case ('assessments') {
+            <div class="heading">
+              <h1>Assessments</h1>
+              <p>Measure your readiness for {{ role }}.</p>
+            </div>
+            <div class="grid thirds">
+              @for (
+                x of [
+                  ['initial', 'Initial assessment', 'target', '10 questions'],
+                  ['daily', 'Daily challenge', 'zap', s.dailyCount + ' questions'],
+                  ['weekly', 'Weekly assessment', 'calendar-check', s.weeklyCount + ' questions'],
+                ];
+                track x[0]
+              ) {
+                <div class="card stack">
+                  <span class="tile"><lucide-icon [name]="x[2]" /></span>
+                  <h3>{{ x[1] }}</h3>
+                  <p>{{ x[3] }}</p>
+                  <button class="soft" (click)="go(x[0])">
+                    Open
+                    <lucide-icon name="arrow-right" />
+                  </button>
+                </div>
+              }
+            </div>
+            <div class="card between">
+              <div>
+                <h3>Assessment history</h3>
+                <p>Review your scores and return to unfinished sessions.</p>
+              </div>
+              <a href="#/history">
+                View all
+                <lucide-icon name="arrow-right" />
+              </a>
+            </div>
+          }
+          @case ('initial') {
+            <ng-container *ngTemplateOutlet="assessment" />
+          }
+          @case ('weekly') {
+            <ng-container *ngTemplateOutlet="assessment" />
+          }
+          @case ('daily') {
+            <ng-container *ngTemplateOutlet="assessment" />
+          }
+          @case ('tasks') {
+            <div class="heading">
+              <h1>Practical tasks</h1>
+              <p>Apply your knowledge in realistic work situations.</p>
+            </div>
+            <div class="grid halves">
+              <div class="card stack">
+                <span class="tile green"><lucide-icon name="briefcase-business" /></span>
+                <h3>{{ role }} case study</h3>
+                <p>
+                  Complete an applied assignment, explain your approach and check your reasoning against the
+                  solution.
+                </p>
+                <button class="primary" (click)="start(modes[6], 1)">Start assignment</button>
+              </div>
+              @if (s.skills[0]?.name === 'C#') {
+                <div class="card stack">
+                  <span class="tile"><lucide-icon name="code-xml" /></span>
+                  <h3>C# · Distinct values</h3>
+                  <p>
+                    {{
+                      s.sandbox && s.profile.consent
+                        ? 'Your code runs against isolated test cases.'
+                        : 'Editor preview only. Grading requires a configured Judge0 sandbox and consent in Settings.'
+                    }}
+                  </p>
+                  <button
+                    class="outline"
+                    (click)="start('Coding challenge', 1, s.skills[0].id, undefined, 'Coding')"
+                  >
+                    Open code editor
+                  </button>
+                </div>
+              }
+              @for (x of priority.slice(0, 4); track x.id) {
+                <div class="card stack">
+                  <span class="tile blue"><lucide-icon name="layers" /></span>
+                  <h3>{{ x.name }}</h3>
+                  <p>Work through a scenario and justify your decision.</p>
+                  <button class="soft" (click)="start(modes[5], 1, x.id)">Start scenario</button>
+                </div>
+              }
+            </div>
+          }
+          @case ('session') {
+            @if (session && !session.submitted) {
+              <div class="exam stack">
+                <div class="between">
+                  <button class="text" (click)="jump(index); go('history')">
+                    <lucide-icon name="arrow-left" />
+                    Save and exit
+                  </button>
+                  <strong>{{ session.mode }}</strong>
+                  <small>{{ session.limit ? left + 's left' : saveState || 'Autosave on' }}</small>
+                </div>
+                <div class="card stack">
+                  <div class="between">
+                    <b>Question {{ index + 1 }} of {{ qs.length }}</b>
+                    <button class="flex text" (click)="q.flag = !q.flag; save()">
+                      <lucide-icon name="flag" />
+                      {{ q.flag ? 'Flagged' : 'Flag for review' }}
+                    </button>
+                  </div>
+                  <div class="bar"><i [style.width.%]="(100 * (index + 1)) / qs.length"></i></div>
+                  <div class="chips">
+                    <span class="pill">{{ name(q.skillId) }}</span>
+                    <span class="pill">{{ q.format }}</span>
+                    <small>{{ q.difficulty }} · {{ q.ai ? 'AI draft' : 'Question bank' }}</small>
+                  </div>
+                  <h2>{{ q.prompt }}</h2>
+                  @if (q.options.length) {
+                    @for (opt of q.options; track opt; let i = $index) {
+                      <button
+                        class="option"
+                        [class.selected]="q.value.split('|').includes(opt)"
+                        (click)="choose(opt)"
+                      >
+                        <span>{{ 'ABCDEFGH'[i] }}</span>
+                        {{ opt }}
+                      </button>
+                    }
+                  } @else {
+                    <textarea
+                      [class.code]="q.format === 'Coding'"
+                      [rows]="q.format === 'Coding' ? 15 : 7"
+                      [placeholder]="
+                        q.format === 'Coding' ? '// C# program' : 'Explain your reasoning here…'
+                      "
+                      maxlength="12000"
+                      [(ngModel)]="q.value"
+                      (ngModelChange)="save(true)"
+                    ></textarea>
+                    <small>
+                      {{
+                        q.format === 'Coding'
+                          ? 'Only an external isolated sandbox can grade code. Clear the field to skip.'
+                          : s.ai && s.profile.consent
+                            ? 'AI rubric review enabled'
+                            : 'Demo evaluation uses a keyword estimate.'
+                      }}
+                    </small>
+                  }
+                  <div class="between">
+                    <button class="outline" [disabled]="index === 0" (click)="jump(index - 1)">
+                      Previous
+                    </button>
+                    <button
+                      class="primary"
+                      (click)="index === qs.length - 1 ? dialog('submit') : jump(index + 1)"
+                    >
+                      {{ index === qs.length - 1 ? 'Review & submit' : 'Next question' }}
+                      <lucide-icon name="arrow-right" />
+                    </button>
+                  </div>
+                </div>
+                <div class="chips">
+                  @for (x of qs; track x.id; let i = $index) {
+                    <button
+                      class="number"
+                      [class.selected]="index === i"
+                      [class.filled]="x.value"
+                      (click)="jump(i)"
+                    >
+                      {{ i + 1 }}
+                      @if (x.flag) {
+                        <lucide-icon name="flag" />
+                      }
+                    </button>
+                  }
+                </div>
+                <div class="between">
+                  <small>{{ answered }} answered · {{ qs.length - answered }} remaining</small>
+                  <button class="text" (click)="dialog('submit')">Submit session</button>
+                </div>
+              </div>
+            } @else if (session) {
+              <div class="heading between">
+                <div>
+                  <h1>{{ session.mode }} results</h1>
+                  <p>
+                    {{ qs.length }} questions · {{ Math.floor(session.seconds / 60) }}m
+                    {{ session.seconds % 60 }}s · +{{ session.xp }} XP
+                  </p>
+                </div>
+                <button class="primary" (click)="go('practice')">
+                  Practice again
+                  <lucide-icon name="arrow-right" />
+                </button>
+              </div>
+              <div class="metrics">
+                <div class="card">
+                  <small>Accuracy</small>
+                  <h2>{{ session.accuracy }}%</h2>
+                </div>
+                <div class="card">
+                  <small>Correct / Incorrect / Skipped</small>
+                  <h2>{{ correct }} / {{ answered - correct }} / {{ qs.length - answered }}</h2>
+                </div>
+                <div class="card">
+                  <small>Career readiness</small>
+                  <h2>{{ session.readiness }} / 100</h2>
+                </div>
+                <div class="card">
+                  <small>Practical ability</small>
+                  <h2>{{ session.practical }} / 100</h2>
+                </div>
+              </div>
+              <div class="grid halves">
+                <div class="card stack">
+                  <h3>Skill performance</h3>
+                  @for (x of stats.changes; track x.id) {
+                    <div class="between">
+                      <b>{{ name(x.skillId) }}</b>
+                      <small>{{ x.previous }} → {{ x.score }}%</small>
+                    </div>
+                    <div class="bar"><i [style.width.%]="x.score"></i></div>
+                  }
+                </div>
+                <div class="card stack">
+                  <h3>Next steps</h3>
+                  @if (previous) {
+                    <p>
+                      Previous accuracy {{ previous.accuracy }}% · change
+                      {{ session.accuracy - previous.accuracy }} percentage points
+                    </p>
+                  }
+                  <p>
+                    Focus on {{ priority[0]?.name }} and {{ priority[1]?.name }} next. Check your
+                    understanding with a short targeted session.
+                  </p>
+                  <button class="soft" (click)="go('lesson/' + priority[0].id)">
+                    Learn {{ priority[0]?.name }}
+                  </button>
+                  <a href="#/gaps">
+                    See skill gap report
+                    <lucide-icon name="arrow-right" />
+                  </a>
+                </div>
+              </div>
+              @if (session.mode === 'Weekly assessment') {
+                <div class="card stack">
+                  <h3>Weekly comparison</h3>
+                  @if (previousWeekly) {
+                    <p>
+                      Previous {{ previousWeekly.accuracy }}% · Current {{ session.accuracy }}% ·
+                      {{ session.accuracy - previousWeekly.accuracy }} percentage points
+                    </p>
+                  } @else {
+                    <p>This assessment sets your weekly baseline.</p>
+                  }
+                  <div class="chips">
+                    @for (x of stats.changes; track x.id) {
+                      <span class="pill" [class.success]="x.score > x.previous">
+                        {{ name(x.skillId) }} {{ x.score > x.previous ? '+' : ''
+                        }}{{ x.score - x.previous }} pts
+                      </span>
+                    }
+                  </div>
+                  <p>
+                    Next week, revisit the lowest scores and reattempt missed questions. Review the
+                    practical solution before retesting.
+                  </p>
+                  <a href="#/roadmap">Follow your updated plan</a>
+                </div>
+              }
+              <h2>Answer review</h2>
+              @for (x of qs; track x.id; let i = $index) {
+                <section class="card stack review">
+                  <div class="between">
+                    <span class="pill" [class.success]="x.score >= 70">
+                      {{ x.score }}% ·
+                      {{ !x.value ? 'Skipped' : x.score >= 70 ? 'Correct' : 'Needs review' }}
+                    </span>
+                    <button class="text" (click)="dialog('report', x.itemId)">
+                      <lucide-icon name="flag" />
+                      Report
+                    </button>
+                  </div>
+                  <h3>{{ i + 1 }}. {{ x.prompt }}</h3>
+                  <p>Your answer · {{ x.value || 'Skipped' }}</p>
+                  <b>
+                    {{ x.options.length ? 'Correct answer' : 'Model answer or key concepts' }} ·
+                    {{ x.answer.split('|').join(', ') }}
+                  </b>
+                  <p>{{ x.feedback }} {{ x.explanation }}</p>
+                  <div class="between">
+                    @if (x.source.startsWith('https://')) {
+                      <a [href]="x.source" target="_blank" rel="noopener">
+                        Reference
+                        <lucide-icon name="external-link" />
+                      </a>
+                    } @else {
+                      <small>{{ x.source }}</small>
+                    }
+                    <a [href]="'#/lesson/' + x.skillId">
+                      Study {{ name(x.skillId) }}
+                      <lucide-icon name="arrow-right" />
+                    </a>
+                  </div>
+                </section>
+              }
+            } @else {
+              <div class="splash"></div>
+            }
+          }
+          @case ('learn') {
+            <div class="heading between">
+              <div>
+                <h1>Learning center</h1>
+                <p>Prioritized for {{ role }}</p>
+              </div>
+              <input class="search" placeholder="Search lessons" [(ngModel)]="query" />
+            </div>
+            <div class="grid thirds">
+              @for (x of priority; track x.id) {
+                @if (x.name.toLowerCase().includes(query.toLowerCase())) {
+                  <div class="card stack">
+                    <div class="between">
+                      <span class="tile"><lucide-icon name="book-open" /></span>
+                      <small>{{ x.score == null ? 'Untested' : x.score + '% proficiency' }}</small>
+                    </div>
+                    <h3>{{ x.name }}</h3>
+                    <p>
+                      {{
+                        entries[x.id].details ||
+                          'Build a practical foundation and check your understanding.'
+                      }}
+                    </p>
+                    <button class="soft" (click)="go('lesson/' + x.id)">
+                      Open lesson
+                      <lucide-icon name="arrow-right" />
+                    </button>
+                  </div>
+                }
+              }
+            </div>
+          }
+          @case ('lesson') {
+            @if (lesson) {
+              <div class="exam stack">
+                <a href="#/learn">
+                  <lucide-icon name="arrow-left" />
+                  Learning center
+                </a>
+                <div class="card stack">
+                  <div class="between">
+                    <h1>{{ name(param) }}</h1>
+                    <span class="pill">{{ lesson.ai ? 'AI draft' : 'Demo lesson' }}</span>
+                  </div>
+                  @if (cat('Concept', param).length) {
+                    <label>
+                      Concept
+                      <select
+                        [ngModel]="conceptId"
+                        (ngModelChange)="go('lesson/' + param + '/' + extra + '?concept=' + $event)"
+                      >
+                        @for (concept of cat('Concept', param); track concept.id; let i = $index) {
+                          <option [ngValue]="concept.id">{{ i + 1 }}. {{ concept.name }}</option>
+                        }
+                      </select>
+                    </label>
+                  }
+                  <p>{{ lesson.lesson.introduction }}</p>
+                  <h3>Key concepts</h3>
+                  @for (x of lesson.lesson.concepts; track x) {
+                    <div class="flex">
+                      <lucide-icon name="circle-check" />
+                      {{ x }}
+                    </div>
+                  }
+                  <div class="callout stack">
+                    <h3>Worked example</h3>
+                    <p>{{ lesson.lesson.example }}</p>
+                    <b>{{ lesson.lesson.mistake }}</b>
+                  </div>
+                  <h3>Try it yourself</h3>
+                  <p>{{ lesson.lesson.exercise }}</p>
+                  <h3>Interview checkpoint</h3>
+                  <p>{{ lesson.lesson.interview }}</p>
+                  @if (lesson.link?.startsWith('https://')) {
+                    <a [href]="lesson.link" target="_blank" rel="noopener">
+                      Read source
+                      <lucide-icon name="external-link" />
+                    </a>
+                  }
+                  <div class="chips">
+                    @if (extra) {
+                      <button class="outline" (click)="completeLesson()">Mark complete</button>
+                    }
+                    <button
+                      class="primary"
+                      (click)="start('Knowledge check', 3, param, extra || undefined)"
+                    >
+                      Check understanding
+                      <lucide-icon name="arrow-right" />
+                    </button>
+                  </div>
+                </div>
+                <form class="card stack" (ngSubmit)="ask()">
+                  <h3>Ask your tutor</h3>
+                  <div class="flex">
+                    <input
+                      name="follow"
+                      placeholder="Explain this with a simpler example…"
+                      [(ngModel)]="follow"
+                      required
+                      maxlength="1000"
+                    />
+                    <button class="primary" aria-label="Send question" [disabled]="working">
+                      <lucide-icon name="send" />
+                    </button>
+                  </div>
+                  <p>
+                    {{
+                      reply ||
+                        (!lesson.ai ? 'Configure AI and enable consent for personalized replies.' : '')
+                    }}
+                  </p>
+                </form>
+              </div>
+            } @else {
+              <div class="splash"></div>
+            }
+          }
+          @case ('roadmap') {
+            <div class="heading between">
+              <div>
+                <h1>My roadmap</h1>
+                <p>30 days · {{ s.active.minutes }} minutes a day · {{ role }}</p>
+              </div>
+              <div class="tabs">
+                @for (label of ['Daily', 'Weekly', 'Monthly']; track label) {
+                  <button [class.selected]="view === label" (click)="view = label">{{ label }}</button>
+                }
+              </div>
+            </div>
+            <div class="card stack">
+              <div class="between">
+                <button
+                  class="icon"
+                  [disabled]="day <= 1"
+                  (click)="day = Math.max(1, day - (view === 'Weekly' ? 7 : 1))"
+                >
+                  <lucide-icon name="chevron-left" />
+                </button>
+                <h3>
+                  {{
+                    view === 'Monthly'
+                      ? 'Preparation plan'
+                      : view === 'Weekly'
+                        ? 'Week ' + Math.ceil(day / 7)
+                        : 'Day ' + day
+                  }}
+                </h3>
+                <button
+                  class="icon"
+                  [disabled]="day >= 30"
+                  (click)="day = Math.min(30, day + (view === 'Weekly' ? 7 : 1))"
+                >
+                  <lucide-icon name="chevron-right" />
+                </button>
+              </div>
+              <div class="chips">
+                @for (n of days; track n) {
+                  <button
+                    class="number"
+                    [class.selected]="day === n"
+                    [class.filled]="done(n) === tasks(n).length"
+                    (click)="day = n; view = 'Daily'"
+                  >
+                    {{ n }}
+                  </button>
+                }
+              </div>
+            </div>
+            @for (n of view === 'Weekly' ? week : view === 'Monthly' ? days : [day]; track n) {
+              <section class="card">
+                <div class="between">
+                  <h3>Day {{ n }}</h3>
+                  <small>{{ done(n) }} / {{ tasks(n).length }} complete</small>
+                </div>
+                <p>
+                  {{
+                    tasks(n)[0]?.outcome ||
+                      'Review your previous answers and apply the concept in a new situation.'
+                  }}
+                </p>
+                <ng-container *ngTemplateOutlet="taskList; context: { $implicit: n }" />
+              </section>
+            }
+            @if (completePlan) {
+              <button class="primary" (click)="post('renew', 'New plan generated')">
+                Generate next 30 days
+              </button>
+            }
+          }
+          @case ('market') {
+            <ng-container *ngTemplateOutlet="gapReport" />
+          }
+          @case ('gaps') {
+            <ng-container *ngTemplateOutlet="gapReport" />
+          }
+          @case ('analytics') {
+            <div class="heading between">
+              <div>
+                <h1>Progress analytics</h1>
+                <p>
+                  {{ s.profile.name }} · {{ filters.goal ? goalName(filters.goal) : 'All career goals' }}
+                </p>
+              </div>
+              <button class="primary" (click)="print()" [disabled]="working || !analysis.sessions?.length">
+                <lucide-icon name="download" />
+                Download PDF
+              </button>
+            </div>
+            <div class="fields filters">
+              <label>
+                Date range
+                <select [(ngModel)]="filters.range" (change)="analyze()">
+                  @for (n of [7, 30, 90, 365]; track n) {
+                    <option [ngValue]="n">Last {{ n }} days</option>
+                  }
+                </select>
+              </label>
+              <label>
+                Subject
+                <select [(ngModel)]="filters.skill" (change)="analyze()">
+                  <option [ngValue]="0">All skills</option>
+                  @for (x of cat('Skill'); track x.id) {
+                    <option [ngValue]="x.id">{{ x.name }}</option>
+                  }
+                </select>
+              </label>
+              <label>
+                Assessment type
+                <select [(ngModel)]="filters.mode" (change)="analyze()">
+                  <option value="">All sessions</option>
+                  @for (x of sessionModes; track x) {
+                    <option>{{ x }}</option>
+                  }
+                </select>
+              </label>
+              <label>
+                Target role
+                <select [(ngModel)]="filters.goal" (change)="analyze()">
+                  <option [ngValue]="0">All goals</option>
+                  @for (x of s.goals; track x.id) {
+                    <option [ngValue]="x.id">{{ name(x.roleId) }}</option>
+                  }
+                </select>
+              </label>
+            </div>
+            @if (analysis.sessions?.length) {
+              <div class="metrics">
+                @for (
+                  v of [
+                    ['Accuracy', analysis.accuracy + '%'],
+                    ['Time spent', analysis.minutes + ' min'],
+                    ['Practical', analysis.practical + '/100'],
+                    ['Readiness change', analysis.growth + ' pts'],
+                  ];
+                  track v[0]
+                ) {
+                  <section class="card">
+                    <small>{{ v[0] }}</small>
+                    <h2>{{ v[1] }}</h2>
+                  </section>
+                }
+              </div>
+              <div class="grid split">
+                <div class="card">
+                  <h3>Readiness and accuracy</h3>
+                  <div class="chart">
+                    @for (x of analysis.sessions.slice(-14); track x.id) {
+                      <button
+                        (click)="go('session/' + x.id)"
+                        [title]="x.mode + ' · ' + x.readiness + '/100 · ' + x.accuracy + '% accuracy'"
+                      >
+                        <span class="bars">
+                          <i [style.height.%]="x.readiness"></i>
+                          <i [style.height.%]="x.accuracy"></i>
+                        </span>
+                        <small>{{ x.submitted | date: 'd' }}</small>
+                      </button>
+                    }
+                  </div>
+                  <small>Indigo · readiness &nbsp; Emerald · accuracy</small>
+                </div>
+                <div class="card stack">
+                  <h3>By difficulty</h3>
+                  @for (x of analysis.diff; track x.label) {
+                    <div class="between">
+                      <b>{{ x.label }}</b>
+                      <small>{{ x.score }}%</small>
+                    </div>
+                    <div class="bar"><i [style.width.%]="x.score"></i></div>
+                  }
+                </div>
+              </div>
+              <div class="card stack">
+                <h3>Learning activity</h3>
+                <div class="heat">
+                  @for (x of analysis.calendar; track x.date) {
+                    <i [class.has]="x.count" [title]="x.date + ' · ' + x.count + ' sessions'"></i>
+                  }
+                </div>
+              </div>
+              <div class="card">
+                <h3>Weekly performance</h3>
+                @for (w of analysis.weeks; track w.date) {
+                  <div class="line">
+                    <b>{{ w.date | date: 'MMM d' }}</b>
+                    <small>{{ w.count }} sessions</small>
+                    <span class="end">{{ w.score }}% accuracy · {{ w.readiness }} readiness</span>
+                  </div>
+                }
+              </div>
+              <div class="card">
+                <h3>Skill accuracy</h3>
+                <p>Compare your first and latest skill scores in this period to check retention.</p>
+                @for (x of analysis.skills; track x.name) {
+                  <div class="line">
+                    <div>
+                      <b>{{ x.name }}</b>
+                      <p>
+                        {{ x.retention == null ? 'Retest needed' : x.first + ' → ' + x.last + ' / 100' }}
+                      </p>
+                    </div>
+                    <span class="end">{{ x.errors }} missed of {{ x.total }}</span>
+                    <strong>{{ x.score }}%</strong>
+                  </div>
+                }
+              </div>
+            } @else {
+              <div class="card empty">
+                No sessions in this selection. Adjust the filters or complete a practice session.
+              </div>
+            }
+          }
+          @case ('leaderboard') {
+            <div class="heading between">
+              <div>
+                <h1>Leaderboard</h1>
+                <p>
+                  {{
+                    s.demo
+                      ? 'Demo rankings'
+                      : s.profile.public
+                        ? 'Public rankings'
+                        : 'Your position is private'
+                  }}
+                  · {{ live ? 'Live updates' : 'Offline' }}
+                </p>
+              </div>
+              <div class="flex">
+                <select [(ngModel)]="scope" (change)="loadBoard()">
+                  @for (x of ['Global', 'Industry', 'Profession', 'Target role']; track x) {
+                    <option>{{ x }}</option>
+                  }
+                </select>
+                <select [(ngModel)]="period" (change)="loadBoard()">
+                  @for (x of ['All time', 'Weekly', 'Monthly']; track x) {
+                    <option>{{ x }}</option>
+                  }
+                </select>
+              </div>
+            </div>
+            <div class="card scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Rank</th>
+                    <th>Learner</th>
+                    <th>Profession</th>
+                    <th>Accuracy</th>
+                    <th>Streak</th>
+                    <th>Badges</th>
+                    <th>XP</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (x of board.rows; track x.rank) {
+                    <tr [class.me]="x.me">
+                      <td>
+                        #{{ x.rank }}
+                        <small>{{ x.move > 0 ? '↑' + x.move : x.move < 0 ? '↓' + -x.move : '–' }}</small>
+                      </td>
+                      <td>
+                        <div class="flex">
+                          @if (x.me) {
+                            <ng-container *ngTemplateOutlet="avatar" />
+                          } @else {
+                            <span class="avatar">{{ x.name[0] }}</span>
+                          }
+                          {{ x.name || 'You' }}{{ x.me ? ' (you)' : '' }}
+                        </div>
+                      </td>
+                      <td>{{ x.profession }}</td>
+                      <td>{{ x.accuracy }}%</td>
+                      <td>{{ x.streak }} days</td>
+                      <td>{{ x.badges }}</td>
+                      <td>
+                        <b>{{ x.xp | number }}</b>
+                      </td>
+                    </tr>
+                  } @empty {
+                    <tr><td colspan="7">Rankings are unavailable.</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+          @case ('achievements') {
+            <div class="heading">
+              <h1>Achievements</h1>
+              <p>
+                Level {{ 1 + Math.floor(s.xp / 500) }} · {{ s.xp | number }} XP · {{ s.streak }} day streak
+                · {{ s.awards.length }} badges earned
+              </p>
+            </div>
+            <div class="card stack">
+              <h3>Level {{ 1 + Math.floor(s.xp / 500) }} · {{ 500 - (s.xp % 500) }} XP to next level</h3>
+              <div class="bar"><i [style.width.%]="(s.xp % 500) / 5"></i></div>
+              <p>
+                Personal best · {{ best }}% accuracy · {{ latest?.consistency || 0 }}% weekly consistency
+              </p>
+            </div>
+            <div class="grid thirds">
+              @for (b of cat('Badge'); track b.id; let i = $index) {
+                <div class="card stack" [class.locked]="!earned(b.id)">
+                  <span class="tile orange">
+                    <lucide-icon [name]="earned(b.id) ? 'medal' : 'lock-keyhole'" />
+                  </span>
+                  <h3>{{ b.name }}</h3>
+                  <small>
+                    {{
+                      earned(b.id)
+                        ? 'Unlocked'
+                        : [
+                            'Complete a session',
+                            'Learn seven days in a row',
+                            'Get 100% accuracy',
+                            'Score 80 in practical work',
+                            'Practice for three days in a row',
+                            'Score 90 in a skill',
+                            'Return after a missed day',
+                            'Complete 100 questions',
+                            'Reach 85 readiness',
+                          ][i] || b.details + ' questions'
+                    }}
+                  </small>
+                </div>
+              }
+            </div>
+          }
+          @case ('history') {
+            <div class="heading between">
+              <h1>Learning history</h1>
+              <select [(ngModel)]="filter">
+                <option value="">All sessions</option>
+                @for (x of sessionModes; track x) {
+                  <option>{{ x }}</option>
+                }
+              </select>
+            </div>
+            <div class="card">
+              @for (x of history.slice(0, shown); track x.id) {
+                <button class="line wide" (click)="go('session/' + x.id)">
+                  <span class="tile"><lucide-icon name="clipboard-check" /></span>
+                  <div>
+                    <b>{{ x.mode }}</b>
+                    <p>{{ x.created | date: 'mediumDate' }} · {{ name(goalRole(x.goalId)) }}</p>
+                  </div>
+                  <b class="end">{{ x.submitted ? x.accuracy + '%' : 'Resume' }}</b>
+                  <lucide-icon name="chevron-right" />
+                </button>
+              } @empty {
+                <p>Your completed and saved sessions will appear here.</p>
+              }
+              @if (history.length > shown) {
+                <button class="soft" (click)="shown = shown + 10">Load more</button>
+              }
+            </div>
+          }
+          @case ('hub') {
+            <ng-container *ngTemplateOutlet="reading" />
+          }
+          @case ('bookmarks') {
+            <ng-container *ngTemplateOutlet="reading" />
+          }
+          @case ('notifications') {
+            <div class="heading between">
+              <h1>Notifications</h1>
+              <button class="soft" (click)="post('read', 'All caught up')">Mark all read</button>
+            </div>
+            <div class="card">
+              @for (x of s.notices; track x.id) {
+                <button class="line wide" (click)="go(x.route)">
+                  <lucide-icon name="bell" />
+                  <b>{{ x.title }}</b>
+                  @if (!x.seen) {
+                    <span class="pill">New</span>
+                  }
+                  <small class="end">{{ x.created | date }}</small>
+                </button>
+              } @empty {
+                <p>No notifications yet.</p>
+              }
+            </div>
+          }
+          @case ('profile') {
+            <div class="card stack">
+              <div class="between">
+                <div class="flex">
+                  <ng-container *ngTemplateOutlet="avatar" />
+                  <h2>{{ s.profile.name }}</h2>
+                </div>
+                <button class="primary" (click)="go('onboarding')">Edit profile</button>
+              </div>
+              <p>
+                {{ name(s.profile.currentRoleId) }} · {{ s.profile.years }} years ·
+                {{ s.profile.location }}, {{ s.profile.country }}
+              </p>
+              <b>Profile {{ completeness }}% complete</b>
+              <div class="bar"><i [style.width.%]="completeness"></i></div>
+              <h3>{{ role }}</h3>
+              <p>
+                {{ s.active.location }} · {{ s.active.days }} days · {{ s.active.minutes }} minutes per day
+              </p>
+              <div class="chips">
+                <a href="#/onboarding/4">Change goal</a>
+                <a href="#/market">Market analysis</a>
+                <a href="#/onboarding/5">Analyze résumé</a>
+              </div>
+            </div>
+            <div class="card">
+              <h3>Self-reported skills</h3>
+              @for (c of s.claims; track c.skillId) {
+                <div class="line">
+                  <b>{{ name(c.skillId) }}</b>
+                  <small class="end">{{ levels[c.level - 1] }}</small>
+                </div>
+              }
+            </div>
+          }
+          @case ('settings') {
+            <div class="heading">
+              <h1>Settings</h1>
+              <p>{{ s.demo ? 'Development demo' : s.email }}</p>
+            </div>
+            <div class="grid halves">
+              <div class="card stack">
+                <h3>Profile and privacy</h3>
+                <a href="#/profile">
+                  Manage personal information
+                  <lucide-icon name="arrow-right" />
+                </a>
+                <label>
+                  Public display name
+                  <input [(ngModel)]="profile.alias" maxlength="50" />
+                </label>
+                <label class="inline">
+                  <input type="checkbox" [(ngModel)]="profile.public" />
+                  Participate in public rankings
+                </label>
+                <label class="inline">
+                  <input type="checkbox" [(ngModel)]="profile.reminders" />
+                  Daily in-app reminders
+                </label>
+                <label class="inline">
+                  <input type="checkbox" [(ngModel)]="profile.consent" />
+                  Share career information, skills, answers and tutor questions with configured external
+                  providers for analysis and evaluation
+                </label>
+                <button class="primary" (click)="saveProfile(true)">Save preferences</button>
+              </div>
+              <div class="card stack">
+                <h3>Account</h3>
+                <button class="outline" (click)="theme()">Use {{ dark ? 'light' : 'dark' }} theme</button>
+                @if (!s.demo) {
+                  <label>
+                    Current password
+                    <input type="password" [(ngModel)]="account.password" />
+                  </label>
+                  <label>
+                    New password
+                    <input type="password" [(ngModel)]="account.token" />
+                  </label>
+                  <button class="soft" (click)="changePassword()">Change password</button>
+                }
+                <button class="outline" (click)="logout()">Sign out</button>
+                <button class="danger" (click)="dialog('delete')">Delete account</button>
+              </div>
+            </div>
+          }
+        }
+      </main>
+    </div>
+    <div class="bottom">
+      @for (x of mobileItems; track x[0]) {
+        <a [href]="'#/' + x[0]" [class.active]="route === x[0]">
+          <lucide-icon [name]="x[2]" />
+          {{ x[1].split(' ')[0] === 'My' ? 'Roadmap' : x[1].split(' ')[0] }}
+        </a>
+      }
+      <button (click)="drawer = true">
+        <lucide-icon name="menu" />
+        More
+      </button>
+    </div>
+  </div>
+}
+
+<ng-template #assessment>
+  @let item = route === 'daily' ? daily : route === 'weekly' ? weekly : null;
+  <div class="exam card stack">
+    <span class="tile"><lucide-icon name="clipboard-check" /></span>
+    <h1>{{ pages[route] }}</h1>
+    <p>
+      {{ role }} ·
+      {{ route === 'weekly' ? s.weeklyCount : route === 'daily' ? s.dailyCount : 10 }} questions
+    </p>
+    <p>
+      Answer at your own pace. Flag any questions you want to revisit. Your progress is saved as you go.
+      Explanations appear after submission.
+    </p>
+    <button class="primary" (click)="item ? go('session/' + item.id) : start(pages[route])">
+      {{ item?.submitted ? 'Review results' : item ? 'Resume' : 'Start ' + pages[route].toLowerCase() }}
+      <lucide-icon name="arrow-right" />
+    </button>
+  </div>
+</ng-template>
+<ng-template #reading>
+  <div class="heading between">
+    <h1>{{ pages[route] }}</h1>
+    <input class="search" placeholder="Search topics" [(ngModel)]="query" />
+  </div>
+  <div class="grid halves">
+    @for (e of articles.slice(0, shown); track e.id) {
+      <article class="card stack">
+        <div class="between">
+          <small>
+            {{ e.kind === 'News' ? (e.created | date: 'mediumDate') : 'Demo reading' }} ·
+            {{ Math.max(1, Math.ceil(e.details.length / 900)) }} min read
+          </small>
+          <button
+            class="icon"
+            aria-label="Toggle bookmark"
+            [class.marked]="s.pins.includes(e.id)"
+            (click)="post('pin/' + e.id, s.pins.includes(e.id) ? 'Bookmark removed' : 'Bookmark saved')"
+          >
+            <lucide-icon name="bookmark" />
+          </button>
+        </div>
+        <h3>{{ e.name }}</h3>
+        <p>{{ e.details.split('|')[0] }}</p>
+        <small>Builds {{ name(e.parentId) }} for {{ role }}</small>
+        @if (e.details.split('|')[1]?.startsWith('https://')) {
+          <a [href]="e.details.split('|')[1]" target="_blank" rel="noopener">
+            Original source
+            <lucide-icon name="external-link" />
+          </a>
+        }
+        <div class="chips">
+          <button class="soft sm" (click)="go('lesson/' + e.parentId)">Start learning</button>
+          <button class="outline sm" (click)="go('practice/' + e.parentId)">Practice</button>
+        </div>
+      </article>
+    } @empty {
+      <div class="card">
+        <p>No matching topics saved here yet.</p>
+        <a href="#/hub">Explore the knowledge hub</a>
+      </div>
+    }
+  </div>
+  @if (articles.length > shown) {
+    <button class="soft" (click)="shown = shown + 10">Load more</button>
+  }
+</ng-template>
+<ng-template #gapReport>
+  <div class="heading between">
+    <div>
+      <h1>{{ pages[route] }}</h1>
+      <p>{{ role }} · {{ s.active.location }}</p>
+    </div>
+    <button class="primary" (click)="go('initial')">
+      {{ latest ? 'Retake assessment' : 'Start initial assessment' }}
+      <lucide-icon name="arrow-right" />
+    </button>
+  </div>
+  <div class="card stack">
+    <div class="between">
+      <b>{{ s.market ? s.market.source + ' · cached' : 'Live requirements unavailable · demo mapping' }}</b>
+      @if (s.jobs && s.profile.consent) {
+        <button class="text" (click)="post('refresh', 'Market refresh requested')">Refresh</button>
+      } @else {
+        <a href="#/settings">Privacy settings</a>
+      }
+    </div>
+    @if (s.market) {
+      <small>Updated {{ s.market.created | date: 'medium' }}</small>
+      <details>
+        <summary>Source listings</summary>
+        @for (r of json.parse(s.market.references); track $index) {
+          <a class="line" [href]="r.url" target="_blank" rel="noopener">
+            {{ r.title }} · {{ r.date | date }}
+          </a>
+        }
+      </details>
+    } @else {
+      <p>
+        These suggested skills are from the local catalog. Live analysis requires a configured jobs
+        provider, sharing consent and matching listings.
+      </p>
+    }
+  </div>
+  @if (latest) {
+    <div class="metrics">
+      @for (
+        v of [
+          ['Knowledge', scoreParts[0]],
+          ['Practical ability', latest.practical],
+          ['Interview readiness', latest.interview],
+          ['Learning consistency', latest.consistency],
+        ];
+        track v[0]
+      ) {
+        <div class="card">
+          <small>{{ v[0] }}</small>
+          <h2>{{ v[1] }} / 100</h2>
+        </div>
+      }
+    </div>
+    <div class="card stack">
+      <div class="between">
+        <h3>{{ coverage }}% target coverage</h3>
+        <small>Skills scoring at least 70%</small>
+      </div>
+      @for (g of skillGroups; track g.label) {
+        <div class="chips">
+          <b>{{ g.label }}</b>
+          @for (x of g.values; track x.id) {
+            <button class="pill" (click)="go('lesson/' + x.id)">{{ x.name }}</button>
+          }
+        </div>
+      }
+      <p>
+        Estimated revision time · {{ estimate }} days at {{ s.active.minutes }} min/day. This planning
+        estimate budgets three minutes per point below 80 in each skill.
+      </p>
+    </div>
+  }
+  <div class="grid split">
+    <div class="card">
+      <h3>Target requirements</h3>
+      @for (x of priority; track x.id) {
+        <button class="line wide" (click)="go('lesson/' + x.id)">
+          <div>
+            <b>{{ x.name }}</b>
+            <p>{{ x.category }} · {{ x.importance }}% importance</p>
+          </div>
+          <div class="end alignright">
+            <strong>
+              {{ x.score != null ? x.score + '%' : x.level ? levels[x.level - 1] : 'Missing' }}
+            </strong>
+            <p>{{ x.score != null ? 'Demonstrated' : x.level ? 'Self-reported' : 'Untested' }}</p>
+          </div>
+          <lucide-icon name="chevron-right" />
+        </button>
+      }
+    </div>
+    <div class="stack">
+      <div class="card radar">
+        <h3>Skill overview</h3>
+        <ng-container *ngTemplateOutlet="radarChart" />
+      </div>
+      <div class="card stack">
+        <h3>
+          {{ records.length < 3 ? 'Provisional' : 'Current' }} readiness · {{ latest?.readiness ?? '—' }} /
+          100
+        </h3>
+        <p>Prioritize {{ priority[0]?.name }}. Review {{ priority[1]?.name }} next.</p>
+        <small>Preparation target · {{ s.active.days }} days at {{ s.active.minutes }} min/day</small>
+        <button class="soft" (click)="go('roadmap')">View roadmap</button>
+        <button class="text" (click)="dialog('score')">How scoring works</button>
+      </div>
+    </div>
+  </div>
+</ng-template>
+<ng-template #taskList let-d>
+  @for (t of tasks(d); track t.id) {
+    <div class="task">
+      <span
+        class="tile"
+        [class.blue]="t.kind === 'Practice'"
+        [class.green]="t.kind === 'Practical'"
+        [class.orange]="t.kind === 'Revision'"
+      >
+        <lucide-icon
+          [name]="
+            t.kind === 'Lesson'
+              ? 'book-open'
+              : t.kind === 'Practice'
+                ? 'brain-circuit'
+                : t.kind === 'Practical'
+                  ? 'code-xml'
+                  : 'rotate-ccw'
+          "
+        />
+      </span>
+      <button class="taskname" (click)="act(t)">
+        <b>{{ t.title }}</b>
+        <small>
+          {{ t.kind }}
+          <i></i>
+          <lucide-icon name="clock-3" />
+          {{ t.minutes }} min
+        </small>
+      </button>
+      @if (t.done) {
+        <span class="check">
+          <lucide-icon name="circle-check" />
+          <span>Completed</span>
+        </span>
+      } @else {
+        <button class="outline sm" (click)="act(t)">
+          Start
+          <lucide-icon name="arrow-right" />
+        </button>
+      }
+    </div>
+  }
+</ng-template>
+<ng-template #radarChart>
+  @if (radar.length >= 3) {
+    <svg class="plot" viewBox="0 0 360 241" role="img" aria-label="Skill scores compared to target">
+      @for (r of [17, 34, 51, 68, 85]; track r) {
+        <polygon [attr.points]="polygon(r)" class="gridline" />
+      }
+      @for (x of radar; track x.id; let i = $index) {
+        <line
+          x1="180"
+          y1="121"
+          [attr.x2]="point(i, radar.length, 85)[0]"
+          [attr.y2]="point(i, radar.length, 85)[1]"
+        />
+      }
+      <polygon [attr.points]="polygon(85, true)" class="shape" />
+      @for (x of radar; track x.id; let i = $index) {
+        <g
+          tabindex="0"
+          (mouseenter)="hover = x.name + ' · ' + (x.score ?? '—') + '%'"
+          (mouseleave)="hover = ''"
+          (focus)="hover = x.name + ' · ' + (x.score ?? '—') + '%'"
+          (blur)="hover = ''"
+          (click)="go('lesson/' + x.id)"
+        >
+          <circle
+            [attr.cx]="point(i, radar.length, (85 * x.score) / 100)[0]"
+            [attr.cy]="point(i, radar.length, (85 * x.score) / 100)[1]"
+            r="4.5"
+          />
+          <text
+            [attr.x]="point(i, radar.length, 105)[0]"
+            [attr.y]="point(i, radar.length, 105)[1] + 4"
+            [attr.text-anchor]="
+              i === 0 || i === radar.length / 2 ? 'middle' : i < radar.length / 2 ? 'start' : 'end'
+            "
+          >
+            {{ x.name.length > 13 ? x.name.slice(0, 11) + '…' : x.name }}
+          </text>
+        </g>
+      }
+    </svg>
+    <div class="legend">
+      @if (hover) {
+        <b>{{ hover }}</b>
+      } @else {
+        <i></i>
+        Your skills
+        <i></i>
+        Target level
+      }
+    </div>
+  } @else {
+    <p>More skills are needed for a radar comparison.</p>
+  }
+</ng-template>
+@if (modal) {
+  <dialog class="card" (cancel)="close()">
+    <div class="stack">
+      <button aria-label="Close dialog" class="icon close" (click)="close()">
+        <lucide-icon name="x" />
+      </button>
+      @switch (modal) {
+        @case ('demo') {
+          <h2>Demo profiles</h2>
+          <p>Start a fresh sample workspace with illustrative scores and rankings.</p>
+          @for (p of people; track p; let i = $index) {
+            <button class="outline" [disabled]="working" (click)="demo(i)">{{ p }}</button>
+          }
+          <a href="#/register">Create a personal account</a>
+        }
+        @case ('submit') {
+          <h2>Submit session?</h2>
+          <p>
+            {{ answered }} of {{ qs.length }} questions answered. Skipped questions count as zero. Submitted
+            answers can’t be changed.
+          </p>
+          <button class="primary" [disabled]="working" (click)="finish()">
+            {{ working ? 'Evaluating…' : 'Submit answers' }}
+          </button>
+          <button class="outline" (click)="close()">Return to review</button>
+        }
+        @case ('score') {
+          <h2>Career readiness</h2>
+          <p>
+            Readiness combines recent assessments and skill coverage. Untested areas contribute zero. Scores
+            are provisional for the first two sessions.
+          </p>
+          @for (w of s.weights; track $index; let i = $index) {
+            <div class="between">
+              <b>{{ weights[i] }}</b>
+              <small>{{ scoreParts[i] ?? '—' }} / 100 · {{ w }}% weight</small>
+            </div>
+          }
+          <a href="#/analytics">See analytics</a>
+        }
+        @case ('report') {
+          <h2>Report a question</h2>
+          <textarea placeholder="What should we review?" [(ngModel)]="reportNote"></textarea>
+          <button
+            class="primary"
+            (click)="post('report', 'Report submitted', { itemId: reportId, note: reportNote })"
+          >
+            Submit report
+          </button>
+        }
+        @case ('delete') {
+          <h2>Delete account?</h2>
+          <p>This permanently removes your profile, results, and study history.</p>
+          @if (!s.demo) {
+            <label>
+              Password
+              <input type="password" [(ngModel)]="account.password" />
+            </label>
+          }
+          <label>
+            Type DELETE to confirm
+            <input [(ngModel)]="confirm" />
+          </label>
+          <button class="danger" (click)="logout(true)" [disabled]="confirm !== 'DELETE'">
+            Delete permanently
+          </button>
+        }
+      }
+      @if (alert && error) {
+        <p role="alert">{{ alert }}</p>
+      }
+    </div>
+  </dialog>
+}

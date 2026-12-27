@@ -1,0 +1,125 @@
+using Forge;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
+using System.Threading.RateLimiting;
+using System.Security.Claims;
+using Microsoft.AspNetCore.SignalR;
+
+var builder = WebApplication.CreateBuilder(args);
+var services = builder.Services;
+services.AddDbContext<Db>(o => o.UseSqlServer(builder.Configuration.GetConnectionString("Forge")));
+services.AddIdentity<Member, IdentityRole>(o =>
+{
+    o.SignIn.RequireConfirmedEmail = true;
+    o.User.RequireUniqueEmail = true;
+    o.Password.RequiredLength = 10;
+    o.Lockout.MaxFailedAccessAttempts = 6;
+}).AddEntityFrameworkStores<Db>().AddDefaultTokenProviders();
+services.ConfigureApplicationCookie(o =>
+{
+    o.Cookie.Name = "Forge.Auth";
+    o.Cookie.SameSite = SameSiteMode.Strict;
+    if (!builder.Environment.IsDevelopment())
+        o.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    o.ExpireTimeSpan = TimeSpan.FromDays(14);
+    o.Events.OnRedirectToLogin = c => { c.Response.StatusCode = 401; return Task.CompletedTask; };
+    o.Events.OnRedirectToAccessDenied = c => { c.Response.StatusCode = 403; return Task.CompletedTask; };
+});
+services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.FromMinutes(2));
+services.AddAuthorization();
+services.AddSignalR();
+services.AddOpenApi();
+services.AddHttpClient("external", c => { c.Timeout = TimeSpan.FromSeconds(35); c.MaxResponseContentBufferSize = 3000000; })
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+services.AddScoped<Mentor>();
+services.AddScoped<Study>();
+services.AddHostedService<Refresh>();
+services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = 429;
+    foreach (var (name, n) in new[] { ("auth", builder.Environment.IsDevelopment() ? 100 : 20), ("api", 200), ("generate", 15) })
+        o.AddPolicy(name, c => RateLimitPartition.GetFixedWindowLimiter(c.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? c.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new() { PermitLimit = n, Window = TimeSpan.FromMinutes(1) }));
+});
+builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 6_000_000);
+var app = builder.Build();
+if (!app.Environment.IsDevelopment()) { app.UseHsts(); app.UseHttpsRedirection(); }
+app.Use(async (ctx, next) =>
+{
+    var h = ctx.Response.Headers;
+    h["X-Content-Type-Options"] = "nosniff";
+    h["Referrer-Policy"] = "no-referrer";
+    h["Content-Security-Policy"] = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'";
+    if (ctx.Request.Path.StartsWithSegments("/api"))
+    {
+        h.CacheControl = "no-store";
+        if (ctx.Request.Method != "GET" && ctx.Request.Headers["X-Forge"] != "1")
+        {
+            ctx.Response.StatusCode = 403;
+            return;
+        }
+    }
+    try
+    {
+        await next();
+    }
+    catch (Exception ex) when (!ctx.Response.HasStarted)
+    {
+        var code = ex switch
+        {
+            InvalidInput or BadHttpRequestException => 400,
+            DbUpdateException => 409,
+            UnauthorizedAccessException => 403,
+            _ => 500
+        };
+        if (code >= 409)
+            app.Logger.LogError(ex, "Request failed {Path}", ctx.Request.Path);
+        ctx.Response.StatusCode = code;
+        await ctx.Response.WriteAsJsonAsync(new
+        {
+            error = ex is InvalidInput ? ex.Message : code == 409 ? "Data changed. Refresh and try again." : "Unable to process this request."
+        });
+    }
+});
+app.UseDefaultFiles();
+app.UseStaticFiles();
+app.UseRouting();
+app.UseAuthentication();
+app.UseRateLimiter();
+app.UseAuthorization();
+app.MapGroup("/api/auth").RequireRateLimiting("auth").AuthenticationRoutes();
+var api = app.MapGroup("/api").RequireAuthorization().RequireRateLimiting("api");
+api.ProfileRoutes();
+api.LearningRoutes();
+api.AdminRoutes();
+app.MapHub<BoardHub>("/board").RequireAuthorization();
+if (app.Environment.IsDevelopment()) app.MapOpenApi();
+app.MapFallbackToFile("index.html");
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<Db>();
+    if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Migrate"))
+        await db.Database.MigrateAsync();
+    await Seed.Init(scope.ServiceProvider, db, app.Configuration);
+    await Curriculum.Install(db);
+}
+app.Run();
+public partial class Program
+{
+}
+namespace Forge
+{
+    public class InvalidInput(string msg) : Exception(msg);
+    public class BoardHub : Hub
+    {
+    }
+    public static class Access
+    {
+        public static string Uid(this ClaimsPrincipal user) => user.FindFirstValue(ClaimTypes.NameIdentifier) ?? throw new UnauthorizedAccessException();
+        public static void Check(bool ok, string message)
+        {
+            if (!ok)
+                throw new InvalidInput(message);
+        }
+    }
+}

@@ -1,0 +1,13 @@
+.runtime/
+**/node_modules/
+**/bin/
+**/obj/
+**/.angular/
+**/test-results/
+Server/wwwroot/
+*.log
+*.user
+.env
+*.local.json
+.artifacts/
+
