@@ -2,7 +2,7 @@
   <header>
     <div class="brand">
       <img src="/forge.svg" alt="" />
-      CareerForge
+      PraGa Test
       <span>Admin</span>
     </div>
     <button class="text" (click)="theme.emit()">Theme</button>
@@ -22,46 +22,10 @@
       @if (data) {
         @let c = data.config;
         @switch (current) {
-          @case ('Overview') {
-            <div class="grid thirds">
-              @for (
-                x of [
-                  ['Users', data.total],
-                  ['Sessions', data.sessions],
-                  ['Mean accuracy', (data.mean || 0 | number: '1.0-1') + '%'],
-                ];
-                track x[0]
-              ) {
-                <section class="card">
-                  <p>{{ x[0] }}</p>
-                  <h1>{{ x[1] }}</h1>
-                </section>
-              }
-            </div>
-            <div class="card stack">
-              <h3>Service availability</h3>
-              <p>AI provider · {{ data.available ? 'Configured' : 'Demo fallback' }}</p>
-              <p>Job listings · {{ data.jobs ? 'Configured' : 'Offline' }}</p>
-              <p>Judge0 · {{ data.sandbox ? 'Configured' : 'Disabled' }}</p>
-            </div>
-          }
-          @case ('Users') {
-            <div class="card">
-              @for (u of data.users; track u.id) {
-                <div class="line">
-                  <b>{{ u.email }}</b>
-                  <small>{{ u.demo ? 'Demo' : 'Member' }}</small>
-                  <button class="outline sm end" (click)="save('member', { id: u.id })">
-                    {{ u.suspended ? 'Restore' : 'Suspend' }}
-                  </button>
-                </div>
-              }
-              <div class="between">
-                <button class="text" [disabled]="page === 1" (click)="turn(-1)">Previous</button>
-                <button class="text" [disabled]="page * 50 >= data.total" (click)="turn(1)">Next</button>
-              </div>
-            </div>
-          }
+          @case ('Overview'){<praga-monitor [view]="current" [catalog]="data.catalog"/><div class="card stack"><h3>Service availability</h3><p>AI · {{data.available?'Configured':'Unavailable'}} · Job listings · {{data.jobs?'Configured':'Offline'}} · Judge0 · {{data.sandbox?'Configured':'Disabled'}}</p></div>}
+          @case ('Users'){<praga-monitor [view]="current" [catalog]="data.catalog"/>}
+          @case ('Live users'){<praga-monitor [view]="current" [catalog]="data.catalog"/>}
+          @case ('AI analytics'){<praga-monitor [view]="current" [catalog]="data.catalog"/>}
           @case ('Reports') {
             <div class="card">
               @for (x of data.issues; track x.id) {
@@ -205,7 +169,7 @@
                     Refresh interval (hours)
                     <input type="number" [(ngModel)]="c.refreshHours" />
                   </label>
-                  <p>Provider URLs, API credentials and RSS feeds are configured on the server.</p>
+                  <label>Daily AI token budget<input type="number" [(ngModel)]="c.tokensPerDay"></label><label>Idle threshold (minutes)<input min="1" max="60" type="number" [(ngModel)]="c.idleMinutes"></label><p>Provider URLs, API credentials and RSS feeds are configured on the server.</p>
                 }
                 <button class="primary" (click)="c.role = role; save('settings', c)">Save settings</button>
               </div>

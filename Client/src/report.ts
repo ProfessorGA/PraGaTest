@@ -9,8 +9,8 @@ export async function progressReport(
 ) {
   await document.fonts.ready;
   const pdf = await PDFDocument.create();
-  pdf.setTitle('CareerForge AI · Progress report');
-  pdf.setAuthor('CareerForge AI');
+  pdf.setTitle('PraGa Test · Progress report');
+  pdf.setAuthor('PraGa Test');
   const canvas = document.createElement('canvas');
   canvas.width = 1190;
   canvas.height = 1684;
@@ -33,13 +33,13 @@ export async function progressReport(
   }
   function pageTitle() {
     box(0, 0, 595, 842, 'white', 0);
-    text('CareerForge AI', 40, 45, 16, 750, accent);
+    text('PraGa Test', 40, 45, 16, 750, accent);
     text(demo ? 'DEMONSTRATION DATA' : 'PROGRESS REPORT', 390, 43, 10, 650, muted, 165);
     text(name, 40, 94, 26, 710);
     text(goal, 40, 118, 13, 600);
     text(filter, 40, 139, 10, 500, muted);
     box(40, 790, 515, 1, '#e6e8ef');
-    text('Generated ' + new Date().toLocaleDateString() + '   /   CareerForge AI', 40, 810, 9, 500, muted);
+    text('Generated ' + new Date().toLocaleDateString() + '   /   PraGa Test', 40, 810, 9, 500, muted);
     text('Page ' + (pdf.getPageCount() + 1), 511, 810, 9, 500, muted);
   }
   async function commit() {
@@ -95,7 +95,7 @@ export async function progressReport(
   const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'CareerForge-progress.pdf';
+  link.download = 'PraGa Test-progress.pdf';
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }

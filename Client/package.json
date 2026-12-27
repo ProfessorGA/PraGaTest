@@ -1,5 +1,5 @@
 {
-  "name": "careerforge",
+  "name": "praga-test",
   "private": true,
   "scripts": {
     "build": "ng build",
@@ -14,6 +14,7 @@
     "@angular/platform-browser": "^21.2.0",
     "@fontsource-variable/inter": "^5.2.0",
     "@microsoft/signalr": "^10.0.0",
+    "exceljs": "^4.4.0",
     "lucide-angular": "^0.577.0",
     "pdf-lib": "^1.17.1",
     "rxjs": "^7.8.2",

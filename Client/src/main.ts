@@ -1,3 +1,5 @@
+import {device} from './device';
+import {HttpTransportType} from '@microsoft/signalr';
 import {
   Component,
   provideZoneChangeDetection,
@@ -285,6 +287,29 @@ class App {
     'Noah · Customer Support Engineer',
   ];
   auth: any = {};
+  shownPassword=false;
+  devices:any[]=[];
+  boardFilter:any={industry:'',profession:'',role:'',search:'',page:1};
+  lastAction=Date.now();
+  heartbeat:any;
+  @HostListener('window:pointerdown') @HostListener('window:scroll') @HostListener('window:keydown')
+  active(){this.lastAction=Date.now()}
+  async pulse(){
+    if(!this.connection||this.connection.state!=='Connected')return;
+    try{await this.connection.invoke('Heartbeat',{module:this.route||'login',secondsIdle:Math.floor((Date.now()-this.lastAction)/1000),device:JSON.stringify(device())})}catch{this.live=false}
+  }
+  get strength(){const p=this.form.password||'';return [p.length>=10,/[A-Z]/.test(p),/[a-z]/.test(p),/\d/.test(p),/[^A-Za-z0-9]/.test(p)].filter(Boolean).length}
+  get boardFields(){return ['industry','profession','role'].slice(0,['Global','Industry','Profession','Target role'].indexOf(this.scope))}
+  options(field:string){let list=this.cat(field==='role'?'Role':field==='profession'?'Profession':'Industry');
+    if(field==='profession'&&this.boardFilter.industry)list=list.filter((x:any)=>this.name(x.parentId)===this.boardFilter.industry);
+    if(field==='role'&&this.boardFilter.profession)list=list.filter((x:any)=>this.name(x.parentId)===this.boardFilter.profession);
+    return list;}
+  boardReset(){this.boardFilter={industry:'',profession:'',role:'',search:'',page:1};this.loadBoard()}
+  revoke(reference?:string){this.run(async()=>{await request('devices/revoke',{reference,all:!reference});
+   if(!reference||this.devices.some(d=>d.reference===reference&&d.current))location.replace('/#/login'),location.reload();
+   else this.devices=await request('devices');
+  })}
+
   s: any = {};
   route = '';
   param = 0;
@@ -372,7 +397,7 @@ class App {
     this.theme(false);
     await this.run(async () => {
       this.auth = await request('auth/status');
-      if (!this.auth.signedIn && this.auth.demo && !location.hash && !localStorage.getItem('loggedout'))
+      if (!this.auth.signedIn && this.auth.demo && location.pathname==='/' && !location.hash && !localStorage.getItem('loggedout'))
         await this.loginDemo(0, false);
       else if (this.auth.signedIn) await this.sync();
       await this.navigate();
@@ -418,7 +443,7 @@ class App {
     this.query = '';
     this.shown = 10;
     this.mail = null;
-    const [path, q] = location.hash.slice(2).split('?');
+    const [path,q]=(location.hash.slice(2)||location.pathname.slice(1)).split('?');this.shownPassword=false;
     const [page, k, a] = path.split('/');
     this.param = +k || 0;
     this.extra = +a || 0;
@@ -431,12 +456,12 @@ class App {
     };
     if (['home', 'register', 'login', 'forgot', 'reset', 'verify', 'resend'].includes(page))
       this.route = page;
-    else if (!this.auth.signedIn) this.route = 'home';
+    else if (!this.auth.signedIn) this.route = page || localStorage.getItem('loggedout') ? 'login' : 'register';
     else if (page === 'admin' && this.auth.admin) this.route = 'admin';
     else if (this.auth.admin && !this.s.profile) this.route = 'admin';
     else if (!this.s.profile) this.route = 'onboarding';
     else this.route = pages[page] && page !== 'admin' ? page : 'dashboard';
-    document.title = (pages[this.route] || 'Career development') + ' · CareerForge AI';
+    document.title = (pages[this.route] || 'Career development') + ' · PraGa Test';
     if (this.route === 'onboarding' || this.route === 'settings') this.edit();
     if (this.route === 'session') {
       this.session = null;
@@ -450,7 +475,7 @@ class App {
       this.lesson = await request('lesson/' + this.param, { follow: '', conceptId: this.conceptId });
     }
     if (this.route === 'leaderboard') await this.loadBoard();
-    if (this.route === 'analytics') this.analyze();
+    if (this.route === 'settings') this.devices=await request('devices'); if (this.route === 'analytics') this.analyze(); if(this.live)this.pulse();
     if (this.route === 'practice' && this.param) {
       this.practice.skillId = this.param;
       this.practice.mode = modes[2];
@@ -493,13 +518,15 @@ class App {
     this.priority = [...this.s.skills].sort((a, b) => b.priority - a.priority);
     this.board = this.s.board;
     if (!this.connection) {
-      this.connection = new HubConnectionBuilder().withUrl('/board').withAutomaticReconnect().build();
+      this.connection = new HubConnectionBuilder().withUrl('/board',{transport:HttpTransportType.LongPolling}).withAutomaticReconnect().build();
       this.connection.on('changed', () => this.loadBoard());
       this.connection.onreconnected(() => (this.live = true));
-      this.connection.onclose(() => (this.live = false));
+      this.connection.onclose(async () => {this.live=false;clearInterval(this.heartbeat);
+         try{if(this.auth.signedIn&&!(await request('auth/status')).signedIn){location.replace('/#/login');location.reload();}}catch{}
+      });
       this.connection
         .start()
-        .then(() => (this.live = true))
+        .then(() => {this.live=true;this.pulse();clearInterval(this.heartbeat);this.heartbeat=setInterval(()=>this.pulse(),22000)})
         .catch(() => (this.live = false));
     }
   }
@@ -533,7 +560,7 @@ class App {
     this.run(async () => {
       if (remove) await request('account', { email: 'delete', password: this.account.password || '' });
       else await request('auth/logout', {});
-      await this.connection?.stop();
+      this.auth.signedIn=false;await this.connection?.stop();
       localStorage.setItem('loggedout', '1');
       location.replace('/#/home');
       location.reload();
@@ -541,10 +568,13 @@ class App {
   }
   edit() {
     this.step = Math.min(this.param || 1, 5);
-    this.profile = { ...blank(), ...this.s.profile };
+    this.profile = { ...blank(), name:this.s.fullName||'', ...this.s.profile };
     this.goal = { minutes: 30, days: 30, location: 'Remote', ...this.s.active };
     this.claims = structuredClone(this.s.claims);
     this.targetIndustry = this.entries[this.entries[this.goal.roleId]?.parentId]?.parentId || 0;
+    if(!this.s.profile&&this.s.draft){
+      const draft=JSON.parse(this.s.draft);this.step=draft.step;this.profile=draft.profile;this.claims=draft.skills;this.goal=draft.goal;this.targetIndustry=draft.industry;
+    }
     this.resume = null;
   }
   cat(kind: string, parent?: number) {
@@ -801,7 +831,7 @@ class App {
     if (!this.session.submitted && this.session.limit) {
       const until =
         Date.now() +
-        Date.parse(this.session.created + 'Z') +
+        Date.parse(this.session.created) +
         this.session.limit * 1000 -
         Date.parse(data.serverTime);
       this.timer = setInterval(() => {
@@ -897,7 +927,7 @@ class App {
   }
   async loadBoard() {
     this.board = await request(
-      'board?scope=' + encodeURIComponent(this.scope) + '&period=' + encodeURIComponent(this.period),
+      'board?'+new URLSearchParams({...this.boardFilter,scope:this.scope,period:this.period}),
     );
   }
   analyze() {
@@ -908,7 +938,7 @@ class App {
       .filter(
         (x: any) =>
           x.submitted &&
-          Date.parse(x.submitted + 'Z') >= cutoff &&
+          Date.parse(x.submitted) >= cutoff &&
           (!f.mode || x.mode === f.mode) &&
           (!f.goal || x.goalId === f.goal) &&
           (!f.skill || scores.some((r: any) => r.attemptId === x.id)),
@@ -934,7 +964,7 @@ class App {
     });
     const groups = new globalThis.Map<string, any[]>();
     for (const x of sessions) {
-      const t = new Date(x.submitted + 'Z');
+      const t = new Date(x.submitted);
       t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7));
       let k = t.toISOString().slice(0, 10);
       if (!groups.has(k)) groups.set(k, []);

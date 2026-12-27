@@ -22,7 +22,10 @@ test('registration, verification, onboarding, assessment, review, lesson, practi
   await page.goto('/#/register');
   await page.locator('[name=email]').fill(email);
   await page.locator('[name=password]').fill(password);
-  await click(page, 'Create account');
+  await page.locator('[name=fullName]').fill('Taylor Smith');
+  await page.locator('[name=confirm]').fill(password);
+  await page.locator('[name=accept]').check();
+  await click(page,'Create account');
   await click(page, 'Open verification link');
   await click(page, 'Verify email');
   await expect(page).toHaveURL(/login/);
@@ -86,7 +89,7 @@ test('registration, verification, onboarding, assessment, review, lesson, practi
   const downloaded = page.waitForEvent('download');
   await click(page, 'Download PDF');
   const report = await downloaded;
-  expect(report.suggestedFilename()).toContain('CareerForge');
+  expect(report.suggestedFilename()).toContain('PraGa Test');
   expect(await report.failure()).toBeNull();
   const state = await (await page.request.get('/api/state')).json();
   expect(state.sessions.length).toEqual(3);
@@ -261,7 +264,7 @@ test('verification and reset tokens support sign-in only with the new password',
   const email = 'reset-' + Date.now() + '@example.test';
   const password = 'Example!1New';
   const newPassword = 'Replaced!8New';
-  const result = await (await api(page, 'auth/register', { email, password })).json();
+  const result = await (await api(page, 'auth/register', { email,password,fullName:'Reset Test',confirm:password,accept:true })).json();
   const token = (route: string) => new URLSearchParams(route.split('?')[1]).get('token');
   expect((await api(page, 'auth/login', { email, password })).status()).toBe(400);
   expect((await api(page, 'auth/verify', { email, token: token(result.route) })).ok()).toBe(true);

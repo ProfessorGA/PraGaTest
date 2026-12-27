@@ -1,7 +1,7 @@
 {
   "version": 1,
   "projects": {
-    "careerforge": {
+    "praga-test": {
       "projectType": "application",
       "root": "",
       "sourceRoot": "src",
@@ -22,13 +22,13 @@
               "fonts": false
             },
             "outputHashing": "all",
-            "allowedCommonJsDependencies": ["@microsoft/signalr", "pako"]
+            "allowedCommonJsDependencies": ["@microsoft/signalr", "pako","exceljs"]
           },
           "configurations": { "development": { "optimization": false, "sourceMap": true } }
         },
         "serve": {
           "builder": "@angular/build:dev-server",
-          "options": { "buildTarget": "careerforge:build:development" }
+          "options": { "buildTarget": "praga-test:build:development" }
         }
       }
     }

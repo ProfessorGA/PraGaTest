@@ -1,4 +1,4 @@
 {
-  "/api/**": { "target": "http://localhost:5186", "changeOrigin": true },
-  "/board/**": { "target": "http://localhost:5186", "ws": true, "changeOrigin": true }
+  "/api/**": { "target": "http://localhost:5190", "changeOrigin": true },
+  "/board/**": { "target": "http://localhost:5190", "ws": true, "changeOrigin": true }
 }
