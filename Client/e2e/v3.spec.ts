@@ -207,7 +207,8 @@ test('private rooms, answer lock, no XP, restricted wallet and private notes', a
     await call(a, 'file', { kind: 'Note', key: '1', data: { body: 'private' } });
     expect((await call(b.request, 'studio')).files).toHaveLength(0);
     await call(a, 'redeem', { id: s.cat.find((e: any) => e.kind === 'Reward').id }, 400);
-    await page.waitForTimeout(10100);
+    expect(q.count).toBeGreaterThan(0);
+    await page.waitForTimeout(q.count*10000+200);
     const final = await call(b.request, 'room', { action: 'state', code });
     expect(final.finished).toBeTruthy();
     expect(final.review[0].explanation).toBeTruthy();

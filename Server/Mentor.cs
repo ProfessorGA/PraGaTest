@@ -221,39 +221,19 @@ public class Mentor(Db db, IHttpClientFactory factory, IConfiguration config, IL
             ai = draft != null
         };
     }
-    public async Task<Decision?> RunCode(Item item, string code)
-    {
-        if (!Sandbox)
-            return null;
-        try
-        {
-            using var http = Client();
-            if (config["Judge:Token"] is string token)
-                http.DefaultRequestHeaders.Add("X-Auth-Token", token);
-            var tests = item.Tests.As<string[][]>();
-            int passed = 0;
-            if (tests.Length == 0)
-                return null;
-            foreach (var test in tests)
-            {
-                var r = await http.PostAsJsonAsync(config["Judge:Url"]!.TrimEnd('/') + "/submissions?wait=true", new
-                {
-                    source_code = code,
-                    language_id = config.GetValue("Judge:Language", 51),
-                    stdin = test[0],
-                    expected_output = test[1],
-                    cpu_time_limit = 2,
-                    wall_time_limit = 5,
-                    memory_limit = 128000,
-                    enable_network = false
-                });
-                r.EnsureSuccessStatusCode();
-                if ((await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("status").GetProperty("id").GetInt32() == 3)
-                    passed++;
-            }
-            return new Decision([(100d * passed / tests.Length).Round()], $"{passed} of {tests.Length} isolated tests passed.");
+    public Runner Judge=>new(config,factory);
+    public async Task<Decision?> RunCode(Item item,string code,string language="C#",string version=""){
+        if(!Sandbox)return null;
+        var tests=item.Tests.As<string[][]>();
+        if(tests.Length==0)return null;
+        var runtime=await Judge.Resolve(language);
+        Access.Check(version==""||runtime.Version==version,"Runtime changed. Open a new challenge for the current version.");
+        int passed=0;var errors=new List<string>();
+        foreach(var pair in tests){
+            var r=await Judge.Run(runtime,code,pair[0],pair[1]);
+            if(r.Passed)passed++;else errors.Add(r.Status);
         }
-        catch { return null; }
+        return new Decision([(100d*passed/tests.Length).Round()],$"{passed} of {tests.Length} isolated tests passed. "+string.Join(", ",errors.Distinct()));
     }
     public async Task Feeds()
     {

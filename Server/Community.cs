@@ -79,9 +79,9 @@ public static class Community
             var daily = await db.Sessions.Where(a => ids.Contains(a.MemberId) && a.Mode == "Daily challenge" && a.Submitted >= @from && a.Submitted < until).Select(x => new { x.MemberId, x.Submitted }).ToListAsync();
             var zones = learners.ToDictionary(m => m.Id, m => m.Zone);
             var completed = daily.Select(a => new { a.MemberId, d = Platform.Date(a.Submitted!.Value, zones[a.MemberId]) }).Distinct().GroupBy(x => new { x.MemberId, week = x.d.AddDays(-(((int)x.d.DayOfWeek + 6) % 7)) }).Count(g => g.Count() >= 5);
-            var skills = await (from e in db.Scores join a in db.Sessions on e.AttemptId equals a.Id where ids.Contains(a.MemberId) && a.Submitted >= @from && a.Submitted < until select new { a.MemberId, e.SkillId, e.Score, e.Id }).ToListAsync();
-            var bands = (await db.Config()).Bands;
-            var distribution = skills.OrderByDescending(x => x.Id).DistinctBy(x => (x.MemberId, x.SkillId)).GroupBy(x => bands.Count(v => v > x.Score)).Select(g => new { band = g.Key, count = g.Count() });
+            var skills=await Measurement.Cohort(db,db.Sessions.Where(a=>ids.Contains(a.MemberId)&&a.Submitted>=@from&&a.Submitted<until));
+            string[] labels=["Expert","Advanced","Proficient","Developing","Needs Improvement"];
+            var distribution=skills.Where(x=>labels.Contains(x.Proof.Status)).GroupBy(x=>Array.IndexOf(labels,x.Proof.Status)).Select(g=>new{band=g.Key,count=g.Count()});
             return Results.Ok(new
             {
                 modules,

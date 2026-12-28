@@ -682,7 +682,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AnonymousTypeOfListOfStudyFileAndListOfPointsAndintAndintAndListOfCredentialAndKeyCollectionOfstringAndintAndstring"
+                  "$ref": "#/components/schemas/AnonymousTypeOfListOfStudyFileAndListOfPointsAndintAndintAndListOfCredentialAndKeyCollectionOfstringAndstringAndstring"
                 }
               }
             }
@@ -770,6 +770,28 @@
         }
       }
     },
+    "/api/runtimes": {
+      "get": {
+        "tags": [
+          "PraGaTest"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RuntimeOption"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/compile": {
       "post": {
         "tags": [
@@ -791,7 +813,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AnonymousTypeOfstringAndstringAndstringAndstringAndstring"
+                  "$ref": "#/components/schemas/Execution"
                 }
               }
             }
@@ -855,6 +877,114 @@
         }
       }
     },
+    "/api/admin/support": {
+      "post": {
+        "tags": [
+          "PraGaTest"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Assistance"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/work/{token}": {
+      "get": {
+        "tags": [
+          "PraGaTest"
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/editorial": {
+      "post": {
+        "tags": [
+          "PraGaTest"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/coverage": {
+      "get": {
+        "tags": [
+          "PraGaTest"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Coverage"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/reconciliation": {
+      "get": {
+        "tags": [
+          "PraGaTest"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnonymousTypeOfstringAndObject"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin": {
       "get": {
         "tags": [
@@ -881,7 +1011,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AnonymousTypeOfListOfAnonymousTypeOfstringAndstringAndbooleanAndbooleanAndDateTimeAndintAndintAnddoubleAndListOfEntryAndListOfRequirementAndListOfItemAndListOfFeedbackAndListOfAuditAndListOfAnonymousTypeOfstringAndstringAndbooleanAndintAnddoubleAndDateTimeAndRulesAndbooleanAndbooleanAndboolean"
+                  "$ref": "#/components/schemas/AnonymousTypeOfListOfAnonymousTypeOfstringAndstringAndbooleanAndbooleanAndDateTimeAndintAndintAndintAndListOfEntryAndListOfRequirementAndListOfItemAndListOfFeedbackAndListOfAuditAndListOfAnonymousTypeOfstringAndstringAndbooleanAndintAnddoubleAndDateTimeAndRulesAndbooleanAndbooleanAndboolean"
                 }
               }
             }
@@ -1086,6 +1216,37 @@
           },
           "required": true
         },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/publication": {
+      "get": {
+        "tags": [
+          "PraGaTest"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnonymousTypeOfbooleanAndbooleanAndbooleanAndintAndDateTimeAndintAndIEnumerableOfintAndintAndint"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/retry": {
+      "post": {
+        "tags": [
+          "PraGaTest"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1323,6 +1484,84 @@
           }
         }
       },
+      "AnonymousTypeOfbooleanAndbooleanAndbooleanAndintAndDateTimeAndintAndIEnumerableOfintAndintAndint": {
+        "required": [
+          "jobs",
+          "available",
+          "sandbox",
+          "tokensPerDay",
+          "last",
+          "retry",
+          "affected",
+          "pending",
+          "failures"
+        ],
+        "type": "object",
+        "properties": {
+          "jobs": {
+            "type": "boolean"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "sandbox": {
+            "type": "boolean"
+          },
+          "tokensPerDay": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "last": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "retry": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "affected": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          "pending": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "failures": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "AnonymousTypeOfGuidAndstringAndstringAndDateTimeAndDateTimeAndDateTimeAndDateTimeAndboolean": {
         "required": [
           "reference",
@@ -1392,7 +1631,7 @@
           }
         }
       },
-      "AnonymousTypeOfListOfAnonymousTypeOfstringAndstringAndbooleanAndbooleanAndDateTimeAndintAndintAnddoubleAndListOfEntryAndListOfRequirementAndListOfItemAndListOfFeedbackAndListOfAuditAndListOfAnonymousTypeOfstringAndstringAndbooleanAndintAnddoubleAndDateTimeAndRulesAndbooleanAndbooleanAndboolean": {
+      "AnonymousTypeOfListOfAnonymousTypeOfstringAndstringAndbooleanAndbooleanAndDateTimeAndintAndintAndintAndListOfEntryAndListOfRequirementAndListOfItemAndListOfFeedbackAndListOfAuditAndListOfAnonymousTypeOfstringAndstringAndbooleanAndintAnddoubleAndDateTimeAndRulesAndbooleanAndbooleanAndboolean": {
         "required": [
           "users",
           "total",
@@ -1437,13 +1676,13 @@
             "format": "int32"
           },
           "mean": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
               "null",
-              "number",
+              "integer",
               "string"
             ],
-            "format": "double"
+            "format": "int32"
           },
           "catalog": {
             "type": [
@@ -1513,7 +1752,7 @@
           }
         }
       },
-      "AnonymousTypeOfListOfStudyFileAndListOfPointsAndintAndintAndListOfCredentialAndKeyCollectionOfstringAndintAndstring": {
+      "AnonymousTypeOfListOfStudyFileAndListOfPointsAndintAndintAndListOfCredentialAndKeyCollectionOfstringAndstringAndstring": {
         "required": [
           "files",
           "ledger",
@@ -1597,6 +1836,22 @@
               "string"
             ]
           }
+        }
+      },
+      "AnonymousTypeOfstringAndObject": {
+        "required": [
+          "before",
+          "now"
+        ],
+        "type": "object",
+        "properties": {
+          "before": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "now": { }
         }
       },
       "AnonymousTypeOfstringAndstring": {
@@ -1702,48 +1957,6 @@
           }
         }
       },
-      "AnonymousTypeOfstringAndstringAndstringAndstringAndstring": {
-        "required": [
-          "status",
-          "output",
-          "error",
-          "time",
-          "memory"
-        ],
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "output": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "error": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "time": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "memory": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
       "ApprovalChange": {
         "required": [
           "ids",
@@ -1771,6 +1984,37 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "Assistance": {
+        "required": [
+          "id",
+          "action",
+          "value",
+          "reason",
+          "password",
+          "verified"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "verified": {
+            "type": "boolean"
           }
         }
       },
@@ -1942,6 +2186,66 @@
           }
         }
       },
+      "Coverage": {
+        "required": [
+          "id",
+          "role",
+          "skills",
+          "families",
+          "applied",
+          "interviews",
+          "ready"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "role": {
+            "type": "string"
+          },
+          "skills": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "families": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "applied": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "interviews": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "ready": {
+            "type": "boolean"
+          }
+        }
+      },
       "Credential": {
         "type": "object",
         "properties": {
@@ -2076,6 +2380,47 @@
           }
         }
       },
+      "EditRequest": {
+        "required": [
+          "id",
+          "target",
+          "text",
+          "reason",
+          "action",
+          "token"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "target": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "text": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
       "Entry": {
         "type": "object",
         "properties": {
@@ -2113,6 +2458,37 @@
           "created": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "Execution": {
+        "required": [
+          "status",
+          "output",
+          "error",
+          "time",
+          "memory",
+          "passed"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "output": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string"
+          },
+          "memory": {
+            "type": "string"
+          },
+          "passed": {
+            "type": "boolean"
           }
         }
       },
@@ -2277,6 +2653,23 @@
       "Item": {
         "type": "object",
         "properties": {
+          "family": {
+            "type": "string"
+          },
+          "competency": {
+            "type": "string"
+          },
+          "minimumLevel": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "rubric": {
+            "type": "string"
+          },
           "ownerId": {
             "maxLength": 450,
             "type": [
@@ -2666,6 +3059,46 @@
       "Rules": {
         "type": "object",
         "properties": {
+          "windowDays": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "requiredTasks": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "expertTasks": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "retentionDays": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "requiredCoverage": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
           "bands": {
             "type": "array",
             "items": {
@@ -2814,6 +3247,38 @@
           }
         }
       },
+      "RuntimeOption": {
+        "required": [
+          "language",
+          "template",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "language": {
+            "type": "string"
+          },
+          "template": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
+          },
+          "version": {
+            "type": "string",
+            "default": ""
+          }
+        }
+      },
       "Save": {
         "required": [
           "id",
@@ -2911,6 +3376,14 @@
               "string"
             ],
             "format": "int32"
+          },
+          "language": {
+            "type": "string",
+            "default": ""
+          },
+          "task": {
+            "type": "string",
+            "default": "Algorithms"
           }
         }
       },

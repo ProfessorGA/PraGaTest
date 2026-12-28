@@ -87,23 +87,15 @@ public static class Monitoring
                                  a.MemberId,
                                  a.Submitted
                              }).ToListAsync();
-        var evidence = await (from e in db.Scores join a in attempts on e.AttemptId equals a.Id where q.Skill == 0 || q.Skill == e.SkillId orderby a.Submitted select new { e.SkillId, e.Score, a.MemberId }).ToListAsync();
+        var evidence=await Measurement.Cohort(db,attempts,q.Skill);
         var names = await db.Catalog.AsNoTracking().ToDictionaryAsync(e => e.Id, e => e.Name);
         var groups = rows.GroupBy(x => x.MemberId).ToArray();
         int? Mean(IEnumerable<int> ns) => ns.Any() ? Scoring.Avg(ns) : null;
         var skillData = evidence.GroupBy(x => x.SkillId).Select(g =>
         {
-            var learners = g.GroupBy(x => x.MemberId).ToArray();
-            var repeated = learners.Where(x => x.Count() > 1).ToArray();
-            return new
-            {
-                name = names[g.Key],
-                learners = learners.Length,
-                average = Mean(learners.Select(x => x.Last().Score)),
-                assessed = g.Count(),
-                retests = repeated.Length,
-                change = Mean(repeated.Select(x => x.Last().Score - x.First().Score))
-            };
+            var learners=g.Where(x=>x.Proof.Sufficient).ToArray();
+            var changes=learners.Where(x=>x.Proof.Delta!=null).ToArray();
+            return new{name=names[g.Key],learners=learners.Length,average=Mean(learners.Select(x=>x.Proof.Estimate!.Value)),assessed=g.Sum(x=>x.Proof.Tasks),retests=changes.Length,change=Mean(changes.Select(x=>x.Proof.Delta!.Value))};
         }).OrderBy(x => x.average).ToArray();
         var answered = answers.Where(x => x.answered&&x.evaluated).ToList();
         var retests = answered.GroupBy(x => new { x.MemberId, x.ItemId }).Where(g => g.Count() > 1).Select(g => g.OrderBy(x => x.Submitted).ToArray()).ToArray();

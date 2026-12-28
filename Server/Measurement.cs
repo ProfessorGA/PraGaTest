@@ -58,6 +58,28 @@ public static class Measurement{
    var previous=Average(past,rules);
    return new(state,Display(score),enough,rows.Length,sessions,dates,applied,rows.Count(x=>x.Score>=70),retained,sample,rows.Length==0?null:rows.Max(x=>x.At),missing.ToArray(),history.Count(x=>x.At<now.AddDays(-rules.WindowDays)),Display(score-previous));
  }
+ public record LearnerSkill(string MemberId,int SkillId,Proficiency Proof);
+ public static async Task<LearnerSkill[]> Cohort(Db db,IQueryable<Attempt> query,int skill=0){
+    var rows=await (from r in db.Answers.AsNoTracking() join a in query on r.AttemptId equals a.Id
+      join g in db.Goals on a.GoalId equals g.Id join m in db.Users on a.MemberId equals m.Id
+      where a.Submitted!=null&&g.Active&&r.Snapshot!=""&&(r.Basis=="Reviewed"||r.Basis=="Isolated tests")&&(skill==0||r.Question.SkillId==skill)
+      select new {a.MemberId,g.RoleId,m.Zone,a.Id,a.Submitted,r.Snapshot,r.Score}).ToListAsync();
+    var policies=new Dictionary<int,Rules>();var now=DateTime.UtcNow;
+    foreach(int role in rows.Select(x=>x.RoleId).Distinct())policies[role]=await db.Config(role);
+    return rows.Select(x=>{
+     var q=x.Snapshot.As<Item>();var applied=q.Competency=="Applied"||q.Format=="Coding";
+     return (x.MemberId,x.RoleId,x.Zone,o:new Observation(q.SkillId,x.Id,x.Submitted!.Value,Family(q),q.Competency,x.Score,applied,applied&&(q.Format is "Practical" or "Coding")));
+    }).GroupBy(x=>(x.MemberId,x.RoleId,x.Zone,x.o.Skill)).Select(g=>new LearnerSkill(g.Key.MemberId,g.Key.Skill,Evaluate(g.Select(x=>x.o).ToArray(),policies[g.Key.RoleId],g.Key.Zone,now))).ToArray();
+ }
+ public static async Task<object> Reconcile(Db db){
+    var query=db.Sessions.Where(a=>!a.Member!.Demo&&a.Submitted!=null);
+    var earned=await query.GroupBy(a=>a.MemberId).Select(g=>new{g.Key,xp=g.Sum(a=>(long)a.Xp)}).ToDictionaryAsync(x=>x.Key,x=>x.xp);
+    var ledger=await db.Ledger.Where(a=>!a.Member!.Demo&&a.Amount>0).GroupBy(a=>a.MemberId).Select(g=>new{g.Key,xp=g.Sum(a=>(long)a.Amount)}).ToDictionaryAsync(x=>x.Key,x=>x.xp);
+    var prior=await (from s in db.Scores join a in query on s.AttemptId equals a.Id where a.Algorithm!="4.0" orderby a.Submitted descending select new{a.GoalId,s.SkillId,s.Score}).ToListAsync();
+    var distinct=prior.DistinctBy(x=>(x.GoalId,x.SkillId)).ToList();
+    var current=await Cohort(db,query);
+    return new{asOf=DateTime.UtcNow,algorithm=Version,authority="submitted sessions",submitted=await query.CountAsync(),earned=earned.Values.Sum(),positiveLedger=ledger.Values.Sum(),mismatches=earned.Keys.Union(ledger.Keys).Count(k=>earned.GetValueOrDefault(k)!=ledger.GetValueOrDefault(k)),legacySkills=distinct.Count,legacyAtOrAbove90=distinct.Count(x=>x.Score>=90),legacyPolicy="Retain marks without conferring a V4 band",current=current.GroupBy(x=>x.Proof.Status).ToDictionary(g=>g.Key,g=>g.Count()),xpAdjustment=0};
+ }
  public static async Task<Observation[]> Read(Db db,Goal g){
     var data=await (from r in db.Answers.AsNoTracking() join a in db.Sessions on r.AttemptId equals a.Id
     where a.MemberId==g.MemberId&&a.GoalId==g.Id&&a.Submitted!=null&&(r.Basis=="Reviewed"||r.Basis=="Isolated tests")

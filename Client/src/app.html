@@ -415,7 +415,7 @@
         }
         @switch (route) {
           @case ('dashboard') {
-<a class="callout" href="#/interviews">Interview Communication Challenge · Optional practice →</a>
+
             @if (upcoming.date && countdown >= 0) {
               <a href="#/interviews" class="callout">
                 {{ upcoming.company || upcoming.role }} ·
@@ -442,6 +442,8 @@
                 Start practice
               </button>
             </div>
+            @if(!s.profile.years){<first-steps [skill]="priority[0]||s.skills[0]"/>}
+            <a class="callout" href="#/interviews">Interview Communication Challenge · Optional practice →</a>
             <div class="dash grid">
               <section class="hero">
                 <div class="flex">
@@ -677,6 +679,8 @@
                   </div>
                 }
                 @case (2) {
+                  <div class="callout"><b>Student or fresher?</b> Choose the profession and role you are learning. You can use zero years of experience and leave responsibilities blank.
+                  <button class="soft sm" type="button" (click)="fresher()">Use zero experience and Entry level</button></div>
                   <div class="fields">
                     <label>
                       Industry
@@ -707,7 +711,7 @@
                       </select>
                     </label>
                     <label>
-                      Current role
+                      Current role or first role you are training for
                       <select name="current" required [(ngModel)]="profile.currentRoleId">
                         <option [ngValue]="undefined">Choose role</option>
                         @for (x of cat('Role', profile.professionId); track x.id) {
@@ -745,15 +749,16 @@
                     </label>
                   </div>
                   <label>
-                    Current responsibilities
+                    Current responsibilities or coursework (optional)
                     <textarea name="responsibilities" [(ngModel)]="profile.responsibilities"></textarea>
                   </label>
                   <label>
-                    Projects
+                    Projects (a class assignment counts)
                     <textarea name="projects" [(ngModel)]="profile.projects"></textarea>
                   </label>
                 }
                 @case (3) {
+                  <p>Choose skills you have tried, even in class. You can skip this step. Your selections do not change your scores.</p>
                   <input
                     name="search"
                     placeholder="Search skills, tools or certifications"
@@ -1048,25 +1053,7 @@
                 </p>
                 <button class="primary" (click)="start(modes[6], 1)">Start assignment</button>
               </div>
-              @if (s.skills[0]?.name === 'C#') {
-                <div class="card stack">
-                  <span class="tile"><lucide-icon name="code-xml" /></span>
-                  <h3>C# · Distinct values</h3>
-                  <p>
-                    {{
-                      s.sandbox && s.profile.consent
-                        ? 'Your code runs against isolated test cases.'
-                        : 'Editor preview only. Grading requires a configured Judge0 sandbox and consent in Settings.'
-                    }}
-                  </p>
-                  <button
-                    class="outline"
-                    (click)="start('Coding challenge', 1, s.skills[0].id, undefined, 'Coding')"
-                  >
-                    Open code editor
-                  </button>
-                </div>
-              }
+              <article class="card stack"><h3>Coding workspace</h3><p>Try a sample or prepare for an assessed challenge. Check language availability in the editor.</p><a href="#/code">Open code editor</a></article>
               @for (x of priority.slice(0, 4); track x.id) {
                 <div class="card stack">
                   <span class="tile blue"><lucide-icon name="layers" /></span>
@@ -1124,7 +1111,7 @@
                       [class.code]="q.format === 'Coding'"
                       [rows]="q.format === 'Coding' ? 15 : 7"
                       [placeholder]="
-                        q.format === 'Coding' ? '// C# program' : 'Explain your reasoning here…'
+                        q.format === 'Coding' ? 'Enter your program' : 'Explain your reasoning here…'
                       "
                       maxlength="12000"
                       [(ngModel)]="q.value"
@@ -1133,7 +1120,7 @@
                     <small>
                       {{
                         q.format === 'Coding'
-                          ? 'Only an external isolated sandbox can grade code. Clear the field to skip.'
+                          ? session.runtime+' · Submit to run isolated tests. Clear to skip.'
                           : s.ai && s.profile.consent
                             ? 'AI rubric review enabled'
                             : 'Local evaluation uses a keyword estimate.'
@@ -1733,7 +1720,7 @@
                   </tr>
                 </thead>
                 <tbody>
-                  @for (x of board.rows; track x.rank) {
+                  @for (x of board.rows; track $index) {
                     <tr [class.me]="x.me">
                       <td>
                         #{{ x.rank }}
@@ -1755,7 +1742,7 @@
                         {{ x.profession }}
                         <p>{{ x.role }}</p>
                       </td>
-                      <td>{{ x.accuracy??'—' }}%</td>
+                      <td>{{ x.accuracy==null?'—':x.accuracy+'%' }}</td>
                       <td>{{ x.streak }} days</td>
                       <td>{{ x.badges }}</td>
                       <td>

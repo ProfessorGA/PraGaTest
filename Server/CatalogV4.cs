@@ -160,7 +160,17 @@ Go|Check returned errors before using the result
    return Regex.IsMatch(text,@"(?<![\p{L}0-9+#])(?:"+term+@")(?![\p{L}0-9+#])",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant,TimeSpan.FromMilliseconds(100));
  }
  public static async Task Install(Db db){
-  if(await db.Catalog.AnyAsync(x=>x.Kind=="Release"&&x.Name=="V4 installed"))return;
+  if(!await db.Catalog.AnyAsync(x=>x.Kind=="Release"&&x.Name=="V4 labs")){
+   foreach(var name in new[]{"Programming logic","API validation","SQL reconciliation"}){
+      var entry=await db.Catalog.FirstOrDefaultAsync(x=>x.Kind=="Skill"&&x.Name==name);
+      if(entry==null){entry=new Entry{Kind="Skill",Name=name};db.Add(entry);await db.SaveChangesAsync();}
+      string[] tasks=name=="API validation"?["API design"]:name=="SQL reconciliation"?["Database queries"]:["Algorithms","Debugging","Refactoring"];
+      foreach(var task in tasks)db.Add(Runner.Assignment(entry.Id,task));
+   }
+   db.Add(new Entry{Kind="Release",Name="V4 labs"});await db.SaveChangesAsync();
+  }
+  if(await db.Catalog.AnyAsync(x=>x.Kind=="Release"&&x.Name=="V4 evidence library"))return;
+  var installed=await db.Catalog.AnyAsync(x=>x.Kind=="Release"&&x.Name=="V4 installed");
   var catalog=(await db.Catalog.ToListAsync()).ToDictionary(x=>(x.Kind,x.Name));
   Entry Add(string kind,string name,int? parent=null,string details=""){
     if(catalog.TryGetValue((kind,name),out var found))return found;
@@ -201,21 +211,30 @@ Go|Check returned errors before using the result
     var situation=track?[3]??original?.Prompt??"A team must validate a change.";
     var action=track?[4]??fact;
     var source=original?.Source??"PraGa editorial review · fundamentals v4";
-    void CreateTask(string format,string prompt,string yes,string no,string why,string key,string competency){
+    void CreateTask(string format,string prompt,string yes,string no,string why,string key,string competency,string difficulty="",int level=0){
       if(!known.Add(prompt))return;
       var practical=competency=="Applied";
-      db.Add(new Item{SkillId=sk.Id,Family=sk.Id+"-"+key,Format=format,Competency=competency,Difficulty=practical?"Advanced":"Intermediate",Source=source,Prompt=prompt,Answer=yes,Options=new[]{yes,no,"Treat the absence of complaints as proof of success"}.Json(),Explanation=why+" The alternative “"+no+"” omits a required check. Silence does not establish success.",Rubric="Check the decision against the stated constraint. An equivalent approach must demonstrate the same outcome. Only the listed best answer earns selection credit."});
+      db.Add(new Item{SkillId=sk.Id,Family=sk.Id+"-"+key,Format=format,Competency=competency,MinimumLevel=level,Difficulty=difficulty!=""?difficulty:practical?"Advanced":"Intermediate",Source=source,Prompt=prompt,Answer=yes,Options=new[]{yes,no,"Treat the absence of complaints as proof of success"}.Json(),Explanation=why+" The alternative “"+no+"” omits a required check. Silence does not establish success.",Rubric="Check the decision against the stated constraint. An equivalent approach must demonstrate the same outcome. Only the listed best answer earns selection credit."});
     }
     if(original==null)CreateTask("Single choice","Which practice directly supports "+sk.Name+"?",fact,"Choose a tool before checking the requirement",fact+".","foundation","Knowledge");
     CreateTask("Scenario",sk.Name+" · "+situation+" Which decision addresses the immediate risk?",action,track?[5]??"Postpone verification until the next incident",action+".","decision","Applied");
     CreateTask("Practical",sk.Name+" · "+situation+" Select the acceptance test that would give reproducible evidence.","Document a starting case, apply the change and test the expected outcome and an exception","Record only that the change was deployed","Use comparable inputs and observable results. "+action+".","validation","Applied");
     CreateTask("Written","Interview · Explain the outcome of work involving "+sk.Name+". Which claim can a reviewer check?","Describe my contribution, the evidence used and the observed result with its limits","Claim an improvement without showing the baseline","An interviewer can verify the decision and supporting evidence. "+fact+".","communication","Interview");
-    if(track!=null){
+    string prefix=sk.Name+" · ";
+    CreateTask("Single choice",prefix+"You are practising on a small example. What should you try first?",fact,"Copy a completed example without checking how it works",fact+". Try a small example and predict its outcome.","foundation","Knowledge","Beginner");
+    CreateTask("Single choice",prefix+"How can you demonstrate this principle to a teammate? "+fact+".","Show an example and a counterexample, then explain which condition changes the outcome","Show only a successful example and leave the conditions implicit","Contrasting cases identify the boundary of the rule.","boundary","Knowledge","Beginner");
+    CreateTask("Single choice",prefix+"A report says a change worked. Which evidence makes the comparison fair? "+situation,"Use matching inputs, state the baseline and isolate the change","Compare the busiest day before with the quietest day after","A change in the sample can explain a different result.","comparison","Knowledge");
+    CreateTask("Scenario",prefix+"A colleague cannot reproduce your result. "+situation+" What is your first check?","Compare the steps, inputs and environment against the original example","Discard the second result if the first one was successful","Reproducing the difference helps isolate its cause. "+fact+".","reproduce","Applied","Beginner",1);
+    CreateTask("Practical",prefix+"You are learning to apply this guidance. "+fact+". Which practice record will help you check your work?","List the input, expected result and actual result for one example","Record the time spent and the number of attempts","The difference between the expected and actual result guides your next step.","example","Applied","Beginner",1);
+    CreateTask("Scenario",prefix+situation+" The overall result improved, but a smaller group reports failures. What do you do?","Separate affected cases and compare them with similar unaffected cases before broadening the change","Expand immediately because the overall average improved","Averages can hide a regression in a smaller group. "+action+".","subgroup","Applied","Advanced");
+    CreateTask("Practical",prefix+situation+" Decide when to stop a limited trial.","Define a failure threshold, an accountable owner and a reversible fallback before starting","Agree on the threshold only after seeing the outcome","Predefined criteria reduce hindsight bias. "+action+".","fallback","Applied","Advanced");
+    CreateTask("Written",prefix+"An interviewer asks whether your conclusion generalizes. Which explanation is defensible?","Name the conditions tested, uncertainty and a further check","Guarantee the same outcome for every future case","State the scope of the evidence and what remains unknown. "+fact+".","limits","Interview");
+    if(track!=null&&!installed){
       db.Add(new Item{SkillId=sk.Id,Format="Practical",Difficulty="Advanced",Prompt=sk.Name+" · "+situation+" Write a plan, an alternative and a stakeholder update. Include a test for failure.",Answer=Study.Keywords(action),Explanation=action+". Compare alternatives, communicate trade-offs and verify the result.",Source=source,Rubric="Check the cause, alternatives, owner, validation and next update."});
       Add("Article",sk.Name+" · field guide",sk.Id,fact+". "+situation+" "+action+".|Editorial");
     }
   }
-  Add("Release","V4 installed");
+  Add("Release","V4 installed");Add("Release","V4 evidence library");
   await db.SaveChangesAsync();
  }
  public record Coverage(int Id,string Role,int Skills,int Families,int Applied,int Interviews,bool Ready);

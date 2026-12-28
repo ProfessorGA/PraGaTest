@@ -20,7 +20,7 @@ public class ProviderTests {
     readonly Handler fake=new();
     readonly Db db=new(new DbContextOptionsBuilder<Db>().ConfigureWarnings(o=>o.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.InMemoryEventId.TransactionIgnoredWarning)).UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
     Mentor Service(bool ai=true,bool judge=false)=>new(db,fake,new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string>{
-        ["AI:Key"]=ai?"test":"",["AI:CostPerMillion"]="2",["Jobs:Id"]="sample",["Jobs:Key"]="sample",["Judge:Url"]=judge?"https://test.invalid":""
+        ["AI:Key"]=ai?"test":"",["AI:CostPerMillion"]="2",["Jobs:Id"]="sample",["Jobs:Key"]="sample",["Judge:Languages:Python"]="71",["Judge:Url"]=judge?"https://test.invalid":""
     }).Build(),NullLogger<Mentor>.Instance);
     [Fact] public async Task ResumeRemainsLocalWithoutConsent(){
         var parsed=await Service().ParseResume("Three projects and 7 years of experience",false);
@@ -42,9 +42,9 @@ public class ProviderTests {
         var task=new Item{Tests="""[["1","2"],["3","4"]]"""};
         Assert.Null(await Service().RunCode(task,"example"));
         Assert.Empty(fake.Bodies);
-        fake.Replies.Enqueue(new{status=new{id=3}});fake.Replies.Enqueue(new{status=new{id=4}});
-        var decision=await Service(judge:true).RunCode(task,"example");
-        Assert.Equal(50,decision.Scores[0]);Assert.All(fake.Bodies,b=>{Assert.Contains("cpu_time_limit",b);Assert.Contains("memory_limit",b);Assert.Contains("\"enable_network\":false",b);});
+        fake.Replies.Enqueue(new[]{new{id=71,name="Python (3.12)"}});fake.Replies.Enqueue(new{status=new{id=3}});fake.Replies.Enqueue(new{status=new{id=4}});
+        var decision=await Service(judge:true).RunCode(task,"example","Python","Python (3.12)");
+        Assert.Equal(50,decision.Scores[0]);Assert.All(fake.Bodies.Skip(1),b=>{Assert.Contains("language_id\":71",b);Assert.Contains("cpu_time_limit",b);Assert.Contains("memory_limit",b);Assert.Contains("\"enable_network\":false",b);});
     }
     [Fact] public async Task TutorValidatesRetriesAndCaches(){
         db.Add(new Entry{Kind="Role",Name="Lead",Id=1});await db.SaveChangesAsync();

@@ -185,12 +185,13 @@ public static class Routes
     public static void AdminRoutes(this RouteGroupBuilder api)
     {
         var admin = api.MapGroup("/admin").RequireAuthorization(p => p.RequireRole("Admin"));
+        admin.MapGet("/reconciliation",async(Db db)=>new{before=await db.Publications.Where(x=>x.Key=="cutover-v4").Select(x=>x.Data).FirstOrDefaultAsync(),now=await Measurement.Reconcile(db)});
         admin.MapGet("/", async (Db db, Mentor ai, int page = 1) => new
         {
             users = await db.Users.Where(x => !x.Demo).OrderByDescending(x => x.Created).Skip(Math.Max(0, page - 1) * 50).Take(50).Select(x => new { x.Id, x.Email, x.Demo, x.Suspended, x.Created }).ToListAsync(),
             total = await db.Users.CountAsync(x => !x.Demo),
             sessions = await db.Sessions.CountAsync(x => x.Submitted != null && !x.Member!.Demo),
-            mean = await db.Sessions.Where(x => x.Submitted != null && !x.Member!.Demo).AverageAsync(x => (double?)x.Accuracy),
+            mean = Measurement.Accuracy(await db.Sessions.Where(x=>x.Submitted!=null&&!x.Member!.Demo).Select(x=>new Attempt{Correct=x.Correct,Evaluated=x.Evaluated}).ToListAsync()).Percent,
             catalog = await db.Catalog.Where(x => x.Kind != "Settings" && x.Kind != "Policy" && x.Kind != "Release").ToListAsync(),
             requirements = await db.Requirements.Where(x => x.ResearchId == null).ToListAsync(),
             questions = await db.Questions.Where(x => x.OwnerId == null || db.Users.Any(m => m.Id == x.OwnerId && !m.Demo)).OrderByDescending(x => x.Id).Take(500).ToListAsync(),

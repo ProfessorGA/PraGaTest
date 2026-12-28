@@ -170,6 +170,10 @@ using (var scope = app.Services.CreateScope())
             await Seed.Init(scope.ServiceProvider, db, config);
             await Curriculum.Install(db);
             await Tracks.Install(db);
+            if(!await db.Publications.AnyAsync(x=>x.Key=="cutover-v4")){
+              db.Add(new Publication{Key="cutover-v4",Status="Audit",Data=(await Measurement.Reconcile(db)).Json()});
+              await db.SaveChangesAsync();
+            }
             await CatalogV4.Install(db);
             await init.CommitAsync();
             break;

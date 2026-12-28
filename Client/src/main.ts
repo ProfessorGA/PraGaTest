@@ -11,6 +11,7 @@ import {
   ChangeDetectorRef,
   ViewEncapsulation,
 } from '@angular/core';
+import {FirstSteps} from './first-steps';
 import { CvReview } from './cv';
 import { Today } from './today';
 import { suggestions } from './career';
@@ -290,7 +291,7 @@ const blank = () => ({
 @Component({
   selector: 'forge-root',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule, Admin, Capability, Studio, Today, CvReview, OperationStatus],
+  imports: [CommonModule, FormsModule, LucideAngularModule, Admin, Capability, Studio, Today, FirstSteps,CvReview, OperationStatus],
   templateUrl: './app.html',
   encapsulation: ViewEncapsulation.None,
 })
@@ -821,6 +822,12 @@ class App {
         this.s.active,
       ].filter(Boolean).length * 10
     );
+  }
+  fresher(){
+    this.profile.years=this.profile.relevant=0;
+    this.profile.employment='Looking for work';
+    this.goal.levelId=this.cat('Level').find((x:any)=>x.name==='Entry')?.id;
+    if(!this.goal.roleId&&this.profile.currentRoleId){this.goal.roleId=this.profile.currentRoleId;this.targetIndustry=this.profile.industryId}
   }
   addSkill(id: number) {
     if (!this.claims.find((x) => x.skillId === id)) this.claims.push({ skillId: id, level: 2 });
