@@ -209,6 +209,7 @@
       }
       @case ('interviews') {
         <h1>Company interview preparation</h1>
+<communication-challenge [job]="job" [resume]="resume" [profession]="name(s.profile.professionId)" [years]="s.profile.years" [history]="history"/>
         <section class="card stack">
           <h3>{{ job.company || 'Practice interview' }} · {{ job.role }}</h3>
           <a href="#/jobs">Edit company, job description, level and interview date →</a>
@@ -245,19 +246,19 @@
             <button class="primary" (click)="start()">Start eight rounds</button>
           }
           @if (game.done) {
-            <h2>{{ game.total }}/100 · practice performance</h2>
+            <h2>{{ game.total!=null && game.answers.every(allAI)?game.total+"/100 AI estimate":"Checklist" }} · practice performance</h2>
             <p>
-              Revisit the lowest-scoring responses and retest. Local scores measure answer structure only.
+              Review evidence, clarity and ownership. Local practice carries no score.
             </p>
             @for (round of rounds; track round) {
               <div class="line">
-                {{ round }} <b class="end">{{ roundScore(round) }}%</b>
+                {{ round }} <b class="end">{{ roundScore(round) }}</b>
               </div>
             }
             @for (a of game.answers; track $index) {
               <details>
                 <summary>
-                  {{ a.score >= 75 ? 'Strong structure' : 'Needs review' }} · {{ a.round }} · {{ a.score }}%
+                  {{ a.round }} · {{a.ai?a.score+'% AI estimate':'Practice checklist'}}
                 </summary>
                 <p>{{ a.q }}</p>
                 <p>{{ a.answer }}</p>
@@ -285,26 +286,8 @@
       @case ('resume') {
         <h1>Resume builder</h1>
         <div class="card stack">
-          <label
-            >Extract text from PDF, DOCX or TXT<input
-              type="file"
-              accept=".pdf,.docx,.txt"
-              (change)="importFile($event, true)"
-          /></label>
-          <p>Review the extracted text before saving. Include only real achievements and qualifications.</p>
-          @for (
-            k of ['name', 'contact', 'summary', 'experience', 'projects', 'education', 'skills'];
-            track k
-          ) {
-            <label
-              >{{ k | titlecase
-              }}<textarea [rows]="k === 'experience' ? 6 : 2" [(ngModel)]="resume[k]"></textarea>
-            </label>
-          }
-          <div class="chips">
-            <button class="primary" (click)="save('Resume', resume)">Save resume</button
-            ><button class="soft" (click)="ask('Resume', compose(resume))">Improve with AI</button
-            ><button class="outline" (click)="download('PDF', resume)">Download PDF</button
+          <resume-draft [(draft)]="resume" [files]="files" [skills]="s.cat" [ai]="s.ai && s.profile.consent"/>
+          <div class="chips"><button class="outline" (click)="download('PDF', resume)">Download PDF</button
             ><button class="outline" (click)="download('DOCX', resume)">Download DOCX</button>
           </div>
           <h3>Estimated ATS match · {{ ats == null ? 'No job terms' : ats + '%' }}</h3>

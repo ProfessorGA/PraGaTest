@@ -2,6 +2,8 @@ import { Component, Input, Output, EventEmitter, HostListener } from '@angular/c
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { request } from './request';
+import {Challenge} from './challenge';
+import {ResumeDraft} from './resume';
 import { CodeLab } from './code-lab';
 import { Room } from './room';
 import { practice, compose, jobMatch, paths, scoreReply, rounds, communication } from './career';
@@ -10,7 +12,7 @@ import { translateNav } from './languages';
 @Component({
   selector: 'career-studio',
   standalone: true,
-  imports: [CommonModule, FormsModule, CodeLab, Room],
+  imports: [CommonModule, FormsModule, CodeLab, Room,ResumeDraft,Challenge],
   templateUrl: './studio.html',
 })
 export class Studio {
@@ -80,7 +82,7 @@ export class Studio {
     return new Intl.DateTimeFormat('sv-SE', { timeZone: this.s.zone }).format(new Date());
   }
   get text() {
-    return Object.values(this.resume).filter(Boolean).join('\n\n');
+    return compose(this.resume);
   }
   get roleSkills() {
     return this.s.skills.map((x: any) => x.name).join(', ');
@@ -148,6 +150,7 @@ export class Studio {
   list(kind: string) {
     return this.files.filter((x) => x.kind === kind).map((x) => ({ ...x.value, key: x.key }));
   }
+  get history(){return this.files.find(x=>x.kind==='Interview'&&x.key==='challenge')?.value}
   value(kind: string) {
     return this.files.find((x) => x.kind === kind && x.key === 'main')?.value || {};
   }
@@ -233,7 +236,7 @@ export class Studio {
     if (confirm('Delete this item?')) this.run(() => this.store(kind, {}, item.key, true));
   }
   async coach(kind: string, text: string) {
-    return await request('coach', { kind, text: text.slice(0, 18000), language: this.language });
+    return await request('coach', { kind, text, language: this.language });
   }
   ask(kind: string, input: any) {
     this.run(async () => {
@@ -241,7 +244,7 @@ export class Studio {
       this.advice = await this.coach(kind, typeof input === 'string' ? input : JSON.stringify(input));
     });
   }
-  async importFile(event: Event, resume = false) {
+  async importFile(event: Event) {
     const input = event.target as HTMLInputElement,
       file = input.files?.[0];
     if (!file) return;
@@ -250,8 +253,7 @@ export class Studio {
       form.append('file', file);
       form.append('document', 'true');
       const result = await request('resume', form);
-      if (resume) this.resume = { name: this.s.profile.name, experience: result.text };
-      else this.job.body = result.text;
+      this.job.body = result.text;
       this.message = 'Text imported for your review.';
     });
     input.value = '';
@@ -353,7 +355,7 @@ export class Studio {
       }
       if (next.index >= rounds.length) {
         next.done = true;
-        next.total = Math.round(
+        next.total = next.answers.some((a:any)=>!a.ai)?null:Math.round(
           next.answers.reduce((n: number, a: any) => n + a.score, 0) / next.answers.length,
         );
       }
@@ -362,9 +364,10 @@ export class Studio {
       this.draft = '';
     });
   }
+  allAI=(a:any)=>!!a.ai;
   roundScore(name: string) {
     const a = this.game.answers.filter((r: any) => r.round === name);
-    return Math.round(a.reduce((n: number, r: any) => n + r.score, 0) / a.length);
+    return a.length&&a.every((r:any)=>r.ai)?Math.round(a.reduce((n: number, r: any) => n + r.score, 0) / a.length)+'% AI':'Checklist';
   }
   reviewEnglish() {
     if (!this.draft.trim()) return;

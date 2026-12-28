@@ -1,11 +1,12 @@
+import { QualityPanel } from './quality';
 import { Component, Input } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { request } from './request';
 @Component({
   selector: 'v3-operations',
-  imports: [FormsModule, CommonModule],
-  template: ` <div class="stack">
+  imports: [FormsModule, CommonModule, QualityPanel],
+  template: ` <div class="stack"><quality-panel [catalog]="catalog" />
     <div class="chips filterbox">
       @for (k of ['Industry', 'Profession', 'Role', 'Level']; track k) {
         <label

@@ -1,17 +1,17 @@
-# PraGa Test V3.0 deployment and recovery
+# PraGa Test V4.0 deployment and recovery
 
 ## Current environment
 
 | Component | Verified configuration |
 | --- | --- |
-| GitHub | [ProfessorGA/PraGaTest](https://github.com/ProfessorGA/PraGaTest/tree/v2), production branch v2, development branch v3-development |
+| GitHub | [ProfessorGA/PraGaTest](https://github.com/ProfessorGA/PraGaTest/tree/v2), production branch v2, development branch v4-development |
 | UI | [Vercel](https://praga-test.vercel.app), project praga-test, repository root, compiled output Server/wwwroot |
 | Admin | [Protected sign-in](https://praga-test.vercel.app/admin) |
 | API | [Render service](https://praga-test-api.onrender.com/health), base URL https://praga-test-api.onrender.com/api, root Server, Docker, Singapore |
 | Database | Neon PostgreSQL, praga-test-v2, Singapore. [Readiness](https://praga-test-api.onrender.com/ready) checks connectivity and the catalog |
 | Deployment | Vercel and Render follow v2 via Git. Render uses server changes. GitHub Actions tests the build separately and checks the public endpoints. |
 
-Use a feature branch or v3-development and open a pull request to v2. Wait for the checks before merging. Provider builds can start independently of Actions. A successful smoke job alone cannot identify which build is live. Compare the commit in both provider dashboards and run the acceptance checks below. Restrict write access to v2 and enforce checks in repository settings before adding contributors.
+Use a feature branch or v4-development and open a pull request to v2. Wait for the checks before merging. Provider builds can start independently of Actions. A successful smoke job alone cannot identify which build is live. Compare the commit in both provider dashboards and run the acceptance checks below. Restrict write access to v2 and enforce checks in repository settings before adding contributors.
 
 ## Configuration
 
@@ -21,8 +21,8 @@ Use the Render service environment for backend secrets. The [.env.example](.env.
 | --- | --- | --- |
 | Optional password reset email | Resend API key with sending permission in `Mail__ApiKey`, address on an authorized sending domain in `Smtp__From` and the configured `PublicUrl` | Sender and key absent. Signup, login and recovery codes work without mail |
 | AI tutor, assessments, grading and insights | `AI__Key` with access to the selected JSON-capable chat model. Optional `AI__Url` for a compatible HTTPS endpoint. Set `AI__CostPerMillion` for a blended estimate | Key absent. Model defaults to gpt-4.1-mini, editable under AI and sources |
-| Job postings | Adzuna `Jobs__Id` and `Jobs__Key`. Set `Jobs__Country` to the deployment's market code | Absent. The default country is us |
-| Coding exercises | Dedicated isolated Judge0 service over HTTPS in `Judge__Url`, its `Judge__Token` for X-Auth-Token and a matching runtime ID in `Judge__Language` | Absent. Never execute submissions in the web process |
+| Job postings | Adzuna `Jobs__Id` and `Jobs__Key`. Set `Jobs__Country` to the deployment's market code | Absent. Unknown regions use editorial material |
+| Coding exercises | Dedicated isolated Judge0 service over HTTPS in `Judge__Url`, its `Judge__Token` for X-Auth-Token and per-language runtime IDs as documented below | Absent. Never execute submissions in the web process |
 | Reading updates | Approved HTTPS RSS URLs `Feeds__0`, `Feeds__1` and so on | [Microsoft .NET](https://devblogs.microsoft.com/dotnet/feed/) and [Azure SDK](https://devblogs.microsoft.com/azure-sdk/feed/) configured and imported. No API key needed |
 | Browser alerts | Matched VAPID pair in `Push__PublicKey` and `Push__PrivateKey`, HTTPS PublicUrl | Provisioned in Render. Rotating the pair requires users to resubscribe |
 | Hosting | Git integration, `ConnectionStrings__Forge` and `Protection__Certificate` | Already configured. No hosting credentials are needed for normal pushes |
@@ -79,3 +79,11 @@ A pre-upgrade copy named pre-v3-20261227 was created in the existing Neon projec
 [Render Free](https://render.com/docs/free) can sleep during inactivity. Reminders run on startup and hourly while awake. SignalR presence and long polling depend on an available instance, and cold starts can delay matches. Check [Vercel Hobby restrictions](https://vercel.com/docs/plans/hobby) before commercial use. Monitor data transfer, active database time, storage and API usage. No paid plan or payment flow is enabled.
 
 Use a dedicated Judge0 deployment that enforces sandboxing, time, memory and network isolation. Map installed runtime IDs using Judge__Languages__Python and other language keys. The client has no local execution fallback. Validate model output, token limits, sender delivery and job access with controlled data before rollout. Provider charges and quotas are independent of web hosting.
+
+## V4 promotion and providers
+
+1. Use a fresh PostgreSQL 17 database and a separate populated V3 clone. Test the idempotent SQL twice and rehearse EvidenceV4, WorkspaceV3 and EvidenceV4 on the disposable clone only. Tests/Upgrade.ps1 is restricted to a loopback rehearsal database. Compare accounts, roles, consent, attempts, answers, XP, ledger and certificates before and after. Never run Down on production.
+2. Run CI on the feature branch and PR, check the isolated application and back up the main Neon branch before merging into v2. Use the configured Vercel frontend and Render API. Verify both revisions, readiness, no demo access and the protected administrator reconciliation results. For a regression, restore compatible application revisions first. A database restore requires a separate reviewed plan to preserve writes after cutover.
+3. Keep API and sender keys in Render. AI needs the JSON-capable model key above. Listings need the Adzuna pair and a supported country. No third party processes uploaded CVs for extraction. English OCR uses bundled browser assets. Rewriting a summary requires separate consent.
+4. For execution, verify a dedicated Judge0 service with no outbound network, ephemeral per-run storage, isolated processes, no application secrets or database credentials, enforced time, memory and file limits and a clean SQLite database for each run. Set Judge__Url and Judge__Token. Inspect the authorized provider's GET /languages response. Explicitly set Judge__Languages__Python, Judge__Languages__CSharp, Judge__Languages__Cpp, Judge__Languages__SQL or the exact registry name for each approved ID. An absent setting disables execution. Check the detected version and run a passing case, failing case, diagnostic and timeout per language on staging before allowing learner access. Never assume public provider IDs. The old single Judge__Language setting has no effect.
+5. No external scheduler is required for the built-in wake-and-catch-up worker. Free service sleep can delay publication. Verify the source status and date in the dashboard. A daily checkpoint does not imply an external listing was available.

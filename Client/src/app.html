@@ -20,11 +20,9 @@
     <button aria-label="Dismiss" (click)="alert = ''"><lucide-icon name="x" /></button>
   </div>
 }
-@if (working) {
-  <div class="loading"></div>
-}
+<operation-status />
 @if (!ready) {
-  <div class="splash"></div>
+  <div class="splash" role="status">PraGa Test · Connecting…</div>
 } @else if (certificate) {
   <main class="public">
     <article class="card stack">
@@ -130,10 +128,10 @@
               </label>
             }
             <label>
-              Email address
+              {{route==='login'?'Email address or username':'Email address'}}
               <input
                 name="email"
-                type="email"
+                [type]="route==='login'?'text':'email'"
                 required
                 [readOnly]="!!form.token"
                 autocomplete="email"
@@ -146,9 +144,9 @@
                 <input name="code" [(ngModel)]="form.code" autocomplete="one-time-code" required />
               </label>
             }
-            @if (route === 'forgot' && !auth.mail) {
+            @if (route === 'forgot') {
               <p>
-                Email reset is unavailable.
+                {{auth.mail?'You can also use a private reset code.':'Email reset is unavailable.'}}
                 <a href="#/recover">Use your saved recovery code</a>
                 .
               </p>
@@ -417,6 +415,7 @@
         }
         @switch (route) {
           @case ('dashboard') {
+
             @if (upcoming.date && countdown >= 0) {
               <a href="#/interviews" class="callout">
                 {{ upcoming.company || upcoming.role }} ·
@@ -443,6 +442,8 @@
                 Start practice
               </button>
             </div>
+            @if(!s.profile.years){<first-steps [skill]="priority[0]||s.skills[0]"/>}
+            <a class="callout" href="#/interviews">Interview Communication Challenge · Optional practice →</a>
             <div class="dash grid">
               <section class="hero">
                 <div class="flex">
@@ -452,8 +453,8 @@
                   </button>
                 </div>
                 <div class="score">
-                  @if (latest) {
-                    {{ stats.score ?? latest.readiness }}
+                  @if (s.measurement?.readiness!=null) {
+                    {{ s.measurement.readiness }}
                     <span>/ 100</span>
                   } @else {
                     <b class="unassessed">Not assessed</b>
@@ -465,9 +466,10 @@
                     </span>
                   }
                 </div>
-                <div class="bar"><i [style.width.%]="latest?.readiness || 0"></i></div>
-                <button class="herocta" (click)="go(latest ? 'gaps' : 'initial')">
-                  {{ latest ? 'View skill gaps' : 'Take initial assessment' }}
+                <div class="bar"><i [style.width.%]="s.measurement?.readiness || 0"></i></div>
+                @if(s.measurement?.missing.length){<small>More evidence needed</small>}
+                <button class="herocta" (click)="go(baseline ? 'gaps' : 'initial')">
+                  {{ baseline ? 'View skill gaps' : 'Start initial assessment' }}
                   <lucide-icon name="arrow-right" />
                 </button>
               </section>
@@ -486,7 +488,7 @@
                       <lucide-icon name="clock-3" />
                       {{
                         daily?.submitted
-                          ? daily.accuracy + '% accuracy'
+                          ? daily.accuracy + '% mark'
                           : '~' + Math.ceil(s.dailyCount * 1.5) + ' min'
                       }}
                     </div>
@@ -535,7 +537,7 @@
               </section>
               <section class="card">
                 <div class="between">
-                  <h3>Weekly progress</h3>
+                  <h3>Recent attempt marks</h3>
                   <a href="#/analytics">
                     Analytics
                     <lucide-icon name="arrow-right" />
@@ -611,6 +613,7 @@
                 <small>{{ articles[0]?.kind === 'News' ? 'Source feed' : 'Editorial reading list' }}</small>
               </section>
             </div>
+            <daily-brief [s]="s" />
             <ng-container *ngTemplateOutlet="weekPanel" />
             <skill-capability [s]="s" />
           }
@@ -676,6 +679,8 @@
                   </div>
                 }
                 @case (2) {
+                  <div class="callout"><b>Student or fresher?</b> Choose the profession and role you are learning. You can use zero years of experience and leave responsibilities blank.
+                  <button class="soft sm" type="button" (click)="fresher()">Use zero experience and Entry level</button></div>
                   <div class="fields">
                     <label>
                       Industry
@@ -706,7 +711,7 @@
                       </select>
                     </label>
                     <label>
-                      Current role
+                      Current role or first role you are training for
                       <select name="current" required [(ngModel)]="profile.currentRoleId">
                         <option [ngValue]="undefined">Choose role</option>
                         @for (x of cat('Role', profile.professionId); track x.id) {
@@ -744,25 +749,27 @@
                     </label>
                   </div>
                   <label>
-                    Current responsibilities
+                    Current responsibilities or coursework (optional)
                     <textarea name="responsibilities" [(ngModel)]="profile.responsibilities"></textarea>
                   </label>
                   <label>
-                    Projects
+                    Projects (a class assignment counts)
                     <textarea name="projects" [(ngModel)]="profile.projects"></textarea>
                   </label>
                 }
                 @case (3) {
+                  <p>Choose skills you have tried, even in class. You can skip this step. Your selections do not change your scores.</p>
                   <input
                     name="search"
                     placeholder="Search skills, tools or certifications"
                     [(ngModel)]="search"
                   />
-                  <div class="chips">
-                    @for (x of availableSkills.slice(0, 14); track x.id) {
-                      <button type="button" class="soft sm" (click)="addSkill(x.id)">
+                  <label>Focus areas<input name="focusArea" placeholder="SQL, Power BI" [(ngModel)]="focusArea"></label>
+                  <div class="chips skillchoices">
+                    @for (x of availableSkills; track x.id) {
+                      <button type="button" [attr.aria-label]="x.name" class="soft sm" (click)="addSkill(x.id)">
                         <lucide-icon name="plus" />
-                        {{ x.name }}
+                        {{ x.name }} <small>{{x.why}}</small>
                       </button>
                     } @empty {
                       <small>No more matching catalog entries.</small>
@@ -770,7 +777,7 @@
                   </div>
                   @for (x of claims; track x.skillId; let i = $index) {
                     <div class="between">
-                      <b>{{ name(x.skillId) }}</b>
+                      <b>{{ name(x.skillId) }} · Selected</b>
                       <div class="flex">
                         <select [name]="'skill' + i" [(ngModel)]="x.level">
                           @for (l of levels; track l; let j = $index) {
@@ -796,7 +803,7 @@
                         name="targetIndustry"
                         required
                         [(ngModel)]="targetIndustry"
-                        (change)="goal.roleId = null"
+                        (change)="goal.roleId = null;targetProfession=0"
                       >
                         <option [ngValue]="0">All industries</option>
                         @for (x of cat('Industry'); track x.id) {
@@ -804,6 +811,8 @@
                         }
                       </select>
                     </label>
+                    <label>
+                      Target profession<select name="targetProfession" [(ngModel)]="targetProfession" (change)="goal.roleId=null"><option [ngValue]="0">All professions</option>@for(t of cat('Profession',targetIndustry);track t.id){<option [ngValue]="t.id">{{t.name}}</option>}</select></label>
                     <label>
                       Target job role
                       <select name="targetRole" required [(ngModel)]="goal.roleId">
@@ -849,6 +858,7 @@
                       />
                     </label>
                   </div>
+                  @if(goal.roleId){<p>Recommended skills · select only those you want to record</p><div class="chips">@for(t of availableSkills.slice(0,8);track t.id){<button type="button" class="soft sm" (click)="addSkill(t.id)">+ {{t.name}} · {{t.why}}</button>}</div>}
                   <label class="inline">
                     <input name="allow" type="checkbox" [(ngModel)]="profile.consent" />
                     Allow external providers to process career goals, skills, experience, answers and
@@ -856,38 +866,7 @@
                   </label>
                 }
                 @case (5) {
-                  <p>
-                    Optional · Upload a text PDF or DOCX up to 5 MB. The document is processed in memory.
-                    Review the draft before applying it.
-                  </p>
-                  <label class="inline">
-                    <input name="resumeConsent" type="checkbox" [(ngModel)]="resumeConsent" />
-                    Allow the external AI provider to process this résumé
-                  </label>
-                  <input type="file" accept=".pdf,.docx" (change)="upload($event)" />
-                  @if (resume) {
-                    <div class="callout stack">
-                      <b>{{ resume.source }}</b>
-                      <p>{{ resume.preview }}</p>
-                      @for (
-                        key of ['name', 'years', 'education', 'responsibilities', 'projects'];
-                        track key
-                      ) {
-                        <label>
-                          {{ key | titlecase }}
-                          <input
-                            [name]="key"
-                            [type]="key === 'years' ? 'number' : 'text'"
-                            [(ngModel)]="resume.data[key]"
-                          />
-                        </label>
-                      }
-                      <p>{{ resume.data.skills.join(', ') }}</p>
-                      <button type="button" class="soft" (click)="applyResume()">
-                        Apply to draft and review
-                      </button>
-                    </div>
-                  }
+                  <cv-review [profile]="true" [existing]="profile" [skills]="cat('Skill')" (commit)="profile=$event" />
                 }
               }
               <div class="between">
@@ -1074,25 +1053,7 @@
                 </p>
                 <button class="primary" (click)="start(modes[6], 1)">Start assignment</button>
               </div>
-              @if (s.skills[0]?.name === 'C#') {
-                <div class="card stack">
-                  <span class="tile"><lucide-icon name="code-xml" /></span>
-                  <h3>C# · Distinct values</h3>
-                  <p>
-                    {{
-                      s.sandbox && s.profile.consent
-                        ? 'Your code runs against isolated test cases.'
-                        : 'Editor preview only. Grading requires a configured Judge0 sandbox and consent in Settings.'
-                    }}
-                  </p>
-                  <button
-                    class="outline"
-                    (click)="start('Coding challenge', 1, s.skills[0].id, undefined, 'Coding')"
-                  >
-                    Open code editor
-                  </button>
-                </div>
-              }
+              <article class="card stack"><h3>Coding workspace</h3><p>Try a sample or prepare for an assessed challenge. Check language availability in the editor.</p><a href="#/code">Open code editor</a></article>
               @for (x of priority.slice(0, 4); track x.id) {
                 <div class="card stack">
                   <span class="tile blue"><lucide-icon name="layers" /></span>
@@ -1150,7 +1111,7 @@
                       [class.code]="q.format === 'Coding'"
                       [rows]="q.format === 'Coding' ? 15 : 7"
                       [placeholder]="
-                        q.format === 'Coding' ? '// C# program' : 'Explain your reasoning here…'
+                        q.format === 'Coding' ? 'Enter your program' : 'Explain your reasoning here…'
                       "
                       maxlength="12000"
                       [(ngModel)]="q.value"
@@ -1159,7 +1120,7 @@
                     <small>
                       {{
                         q.format === 'Coding'
-                          ? 'Only an external isolated sandbox can grade code. Clear the field to skip.'
+                          ? session.runtime+' · Submit to run isolated tests. Clear to skip.'
                           : s.ai && s.profile.consent
                             ? 'AI rubric review enabled'
                             : 'Local evaluation uses a keyword estimate.'
@@ -1215,20 +1176,24 @@
               </div>
               <div class="metrics">
                 <div class="card">
-                  <small>Accuracy</small>
-                  <h2>{{ session.accuracy }}%</h2>
+                  <small>Attempt mark</small><h2>{{session.evaluated+session.skipped||session.algorithm!=='4.0'?session.accuracy+'%':'Pending'}}</h2>
+                  @if(session.algorithm==='4.0'){
+                    <p>Accuracy · {{session.evaluated?session.correct+'/'+session.evaluated+' correct · '+accuracyOf([session])+'%':'No evaluated answers'}}</p>
+                    <details><summary>Why this score?</summary><p>Each evaluated answer is worth up to 100 points. Skips count as zero for the mark. Accuracy counts only evaluated answers with at least 70 points as correct. Feedback-only answers do not affect either score.</p></details>
+                  }@else{<p>Legacy mark · detailed evidence unavailable</p>}
+                  <small>{{session.pending}} feedback only · {{session.skipped}} skipped</small>
                 </div>
                 <div class="card">
                   <small>Correct / Incorrect / Skipped</small>
-                  <h2>{{ correct }} / {{ answered - correct }} / {{ qs.length - answered }}</h2>
+                  <h2>{{session.correct}} / {{ session.evaluated - session.correct }} / {{session.skipped}}</h2>
                 </div>
                 <div class="card">
                   <small>Career readiness</small>
-                  <h2>{{ session.readiness }} / 100</h2>
+                  <h2>{{ reported.readiness??"—" }} / 100</h2>
                 </div>
                 <div class="card">
                   <small>Practical ability</small>
-                  <h2>{{ session.practical }} / 100</h2>
+                  <h2>{{ reported.applied??"—" }} / 100</h2>
                 </div>
               </div>
               <div class="grid halves">
@@ -1236,7 +1201,7 @@
                   <h3>Skill performance</h3>
                   @for (x of stats.changes; track x.id) {
                     <div class="between">
-                      <b>{{ name(x.skillId) }}</b>
+                      <b>{{ name(x.skillId) }} · Selected</b>
                       <small>{{ x.previous }} → {{ x.score }}%</small>
                     </div>
                     <div class="bar"><i [style.width.%]="x.score"></i></div>
@@ -1246,7 +1211,7 @@
                   <h3>Next steps</h3>
                   @if (previous) {
                     <p>
-                      Previous accuracy {{ previous.accuracy }}% · change
+                      Previous mark {{ previous.accuracy }}% · change
                       {{ session.accuracy - previous.accuracy }} percentage points
                     </p>
                   }
@@ -1295,7 +1260,7 @@
                   <div class="between">
                     <span class="pill" [class.success]="x.score >= 70">
                       {{ x.score }}% ·
-                      {{ !x.value ? 'Skipped' : x.score >= 70 ? 'Correct' : 'Needs review' }}
+                      {{ !x.value ? 'Skipped' : x.basis==='Practice feedback'?'Practice feedback only':x.score >= 70 ? 'Correct' : 'Needs review' }}
                     </span>
                     <button class="text" (click)="dialog('report', x.itemId)">
                       <lucide-icon name="flag" />
@@ -1620,11 +1585,11 @@
                     @for (x of analysis.sessions.slice(-14); track x.id) {
                       <button
                         (click)="go('session/' + x.id)"
-                        [title]="x.mode + ' · ' + x.readiness + '/100 · ' + x.accuracy + '% accuracy'"
+                        [title]="x.mode + ' · ' + x.readiness + '/100 · ' + accuracyOf([x]) + '% accuracy'"
                       >
                         <span class="bars">
                           <i [style.height.%]="x.readiness"></i>
-                          <i [style.height.%]="x.accuracy"></i>
+                          <i [style.height.%]="x.evaluated?accuracyOf([x]):0"></i>
                         </span>
                         <small>{{ x.submitted | date: 'd' }}</small>
                       </button>
@@ -1695,7 +1660,7 @@
                         ? 'Public rankings'
                         : 'Your position is private'
                   }}
-                  · {{ live ? 'Live updates' : 'Offline' }}
+                  · {{ live ? 'Live updates' : 'Reconnecting · polling' }} · Last updated {{board.updated|date:'mediumTime'}} · UTC periods @if(board.reset){ · Local reset {{board.reset|date:'medium'}}}
                 </p>
               </div>
               <div class="flex">
@@ -1758,11 +1723,11 @@
                   </tr>
                 </thead>
                 <tbody>
-                  @for (x of board.rows; track x.rank) {
+                  @for (x of board.rows; track $index) {
                     <tr [class.me]="x.me">
                       <td>
                         #{{ x.rank }}
-                        <small>{{ x.move > 0 ? '↑' + x.move : x.move < 0 ? '↓' + -x.move : '–' }}</small>
+                        <small>{{ x.move===null?'New':x.move > 0 ? '↑' + x.move : x.move < 0 ? '↓' + -x.move : '–' }}</small>
                       </td>
                       <td>
                         <div class="flex">
@@ -1780,7 +1745,7 @@
                         {{ x.profession }}
                         <p>{{ x.role }}</p>
                       </td>
-                      <td>{{ x.accuracy }}%</td>
+                      <td>{{ x.accuracy==null?'—':x.accuracy+'%' }}</td>
                       <td>{{ x.streak }} days</td>
                       <td>{{ x.badges }}</td>
                       <td>
@@ -1823,7 +1788,7 @@
               <h3>Level {{ 1 + Math.floor(s.xp / 500) }} · {{ 500 - (s.xp % 500) }} XP to next level</h3>
               <div class="bar"><i [style.width.%]="(s.xp % 500) / 5"></i></div>
               <p>
-                Personal best · {{ best }}% accuracy · {{ latest?.consistency || 0 }}% weekly consistency
+                Personal best · {{ best }}% mark · {{ latest?.consistency || 0 }}% weekly consistency
               </p>
             </div>
             <div class="grid thirds">
@@ -1840,7 +1805,7 @@
                         : [
                             'Complete a session',
                             'Learn seven days in a row',
-                            'Get 100% accuracy',
+                            'Get 100% on a graded attempt',
                             'Score 80 in practical work',
                             'Practice for three days in a row',
                             'Score 90 in a skill',
@@ -1946,7 +1911,7 @@
           }
           @case ('settings') {
             <div class="card stack">
-              <h3>PraGa Test V3.0 · {{ s.approval }}</h3>
+              <h3>PraGa Test V4.0 · {{ s.approval }}</h3>
               <a href="#/preferences">Language and notification settings</a>
               <p>
                 Email ownership · {{ s.emailConfirmed ? 'Confirmed' : 'Unconfirmed' }}. Approval is separate
@@ -1987,7 +1952,7 @@
             <div class="heading">
               <h1>
                 Settings
-                <span class="pill">PraGa Test V3.0</span>
+                <span class="pill">PraGa Test V4.0</span>
               </h1>
               <p>{{ s.demo ? 'Development demo' : s.email }}</p>
             </div>
@@ -2153,7 +2118,7 @@
       <p>{{ role }} · {{ s.active.location }}</p>
     </div>
     <button class="primary" (click)="go('initial')">
-      {{ latest ? 'Retake assessment' : 'Start initial assessment' }}
+      {{ baseline ? 'Retake assessment' : 'Start initial assessment' }}
       <lucide-icon name="arrow-right" />
     </button>
   </div>
@@ -2247,7 +2212,7 @@
       </div>
       <div class="card stack">
         <h3>
-          {{ records.length < 3 ? 'Provisional' : 'Current' }} readiness · {{ latest?.readiness ?? '—' }} /
+          {{ s.measurement?.missing.length ? 'Provisional' : 'Current' }} readiness · {{ s.measurement?.readiness ?? '—' }} /
           100
         </h3>
         <p>Prioritize {{ priority[0]?.name }}. Review {{ priority[1]?.name }} next.</p>
@@ -2415,15 +2380,9 @@
         @case ('score') {
           <h2>Career readiness</h2>
           <p>
-            Readiness combines recent assessments and skill coverage. Untested areas contribute zero. Scores
-            are provisional for the first two sessions.
+            Readiness uses measured dimensions only. Knowledge weight {{s.weights[0]+s.weights[3]}}, applied {{s.weights[1]+s.weights[2]+s.weights[4]}}, interview {{s.weights[5]}}. Missing dimensions stay unassessed. The weights of the others are rescaled.
           </p>
-          @for (w of s.weights; track $index; let i = $index) {
-            <div class="between">
-              <b>{{ weights[i] }}</b>
-              <small>{{ scoreParts[i] ?? '—' }} / 100 · {{ w }}% weight</small>
-            </div>
-          }
+          @for(m of s.measurement?.missing;track m){<p>{{m}}</p>}
           <a href="#/analytics">See analytics</a>
         }
         @case ('report') {

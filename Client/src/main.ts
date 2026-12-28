@@ -11,6 +11,11 @@ import {
   ChangeDetectorRef,
   ViewEncapsulation,
 } from '@angular/core';
+import {FirstSteps} from './first-steps';
+import { CvReview } from './cv';
+import { Today } from './today';
+import { suggestions } from './career';
+import { OperationStatus,operations } from './progress';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -286,7 +291,7 @@ const blank = () => ({
 @Component({
   selector: 'forge-root',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule, Admin, Capability, Studio],
+  imports: [CommonModule, FormsModule, LucideAngularModule, Admin, Capability, Studio, Today, FirstSteps,CvReview, OperationStatus],
   templateUrl: './app.html',
   encapsulation: ViewEncapsulation.None,
 })
@@ -467,7 +472,7 @@ class App {
         !localStorage.getItem('loggedout')
       )
         await this.loginDemo(0, false);
-      else if (this.auth.signedIn) await this.sync();
+      else if (this.auth.signedIn) {await this.sync();void operations.recover()}
       await this.navigate();
       this.ready = true;
     });
@@ -603,20 +608,24 @@ class App {
     this.records = this.s.sessions.filter((x: any) => x.submitted && x.goalId === this.s.active?.id);
     this.latest = this.records[0];
     this.priority = [...this.s.skills].sort((a, b) => b.priority - a.priority);
-    this.board = this.s.board;
+    if(this.route!=='leaderboard')this.board = this.s.board;
     if (!this.connection) {
       this.connection = new HubConnectionBuilder()
         .withUrl('/board', { transport: HttpTransportType.LongPolling })
         .withAutomaticReconnect()
         .build();
-      this.connection.on('changed', () => {
-        if (this.route === 'leaderboard') this.loadBoard();
-      });
+      this.connection.on('progress',operations.update);
+      const refreshBoard=()=>{if(!document.hidden && this.auth.signedIn && ['dashboard','leaderboard'].includes(this.route))void this.loadBoard().catch(()=>this.live=false)};
+      this.connection.on('changed',refreshBoard);
+      this.connection.onreconnecting(()=>this.live=false);
+      window.addEventListener('focus',refreshBoard);
+      document.addEventListener('visibilitychange',refreshBoard);
+      setInterval(()=>{if(!this.live||this.board?.reset&&Date.parse(this.board.reset)<=Date.now()||Date.now()-Date.parse(this.board?.updated||0)>60000)refreshBoard()},15000);
       this.connection.on('roomChanged', (code: string) =>
         window.dispatchEvent(new CustomEvent('matchchanged', { detail: code })),
       );
       this.connection.on('accountChanged', () => this.run(() => this.sync()));
-      this.connection.onreconnected(() => (this.live = true));
+      this.connection.onreconnected(()=>{this.live=true;refreshBoard()});
       this.connection.onclose(async () => {
         this.live = false;
         clearInterval(this.heartbeat);
@@ -767,6 +776,7 @@ class App {
     if (this.route === 'onboarding' && this.extra && this.entries[this.extra]?.kind === 'Role')
       this.goal.roleId = this.extra;
     this.claims = structuredClone(this.s.claims);
+    this.targetProfession=0;
     this.targetIndustry = this.entries[this.entries[this.goal.roleId]?.parentId]?.parentId || 0;
     if (!this.s.profile && this.s.draft) {
       const draft = JSON.parse(this.s.draft);
@@ -789,16 +799,11 @@ class App {
   get role() {
     return this.name(this.s.active?.roleId);
   }
-  get availableSkills() {
-    return this.cat('Skill').filter(
-      (e: any) =>
-        !this.claims.some((x) => x.skillId === e.id) &&
-        e.name.toLowerCase().includes(this.search.toLowerCase()),
-    );
-  }
+  focusArea='';targetProfession=0;
+  get availableSkills(){return suggestions(this.s,this.claims,this.profile.currentRoleId,this.goal.roleId,this.search,this.focusArea).map((x:any)=>this.s.emerging?.includes(x.name)?{...x,why:"Growing demand · "+x.why}:x)}
   get targets() {
     return this.cat('Role').filter(
-      (e: any) => !this.targetIndustry || this.entries[e.parentId]?.parentId === this.targetIndustry,
+      (e: any) => (!this.targetProfession||e.parentId===this.targetProfession)&&(!this.targetIndustry || this.entries[e.parentId]?.parentId === this.targetIndustry),
     );
   }
   get completeness() {
@@ -818,6 +823,12 @@ class App {
       ].filter(Boolean).length * 10
     );
   }
+  fresher(){
+    this.profile.years=this.profile.relevant=0;
+    this.profile.employment='Looking for work';
+    this.goal.levelId=this.cat('Level').find((x:any)=>x.name==='Entry')?.id;
+    if(!this.goal.roleId&&this.profile.currentRoleId){this.goal.roleId=this.profile.currentRoleId;this.targetIndustry=this.profile.industryId}
+  }
   addSkill(id: number) {
     if (!this.claims.find((x) => x.skillId === id)) this.claims.push({ skillId: id, level: 2 });
     this.search = '';
@@ -830,28 +841,6 @@ class App {
     const reader = new FileReader();
     reader.onload = () => (this.profile.picture = reader.result);
     reader.readAsDataURL(file);
-  }
-  upload(event: any) {
-    const file = event.target.files[0];
-    if (!file) return;
-    this.run(async () => {
-      const data = new FormData();
-      data.append('file', file);
-      data.append('consent', String(this.resumeConsent));
-      this.resume = await request('resume', data);
-    });
-  }
-  applyResume() {
-    const d = this.resume.data;
-    for (const k of ['name', 'years', 'education', 'responsibilities', 'projects'])
-      if (d[k]) this.profile[k] = d[k];
-    for (const skill of d.skills) {
-      const e = this.cat('Skill').find((x: any) => x.name.toLowerCase() === skill.toLowerCase());
-      if (e) this.addSkill(e.id);
-    }
-    this.resume = null;
-    this.step = 1;
-    this.toast('Draft applied. Review before saving.');
   }
   saveProfile(settings = false) {
     if (!settings && this.step < 5) {
@@ -919,17 +908,16 @@ class App {
       { label: 'Strongest skills', values: this.s.skills.filter((x: any) => x.score >= 80) },
       {
         label: 'Needs revision',
-        values: this.s.skills.filter((x: any) => x.score != null && x.score < 70),
+        values: this.s.skills.filter((x: any) => x.score != null && x.score < this.s.bands[2]),
       },
-      { label: 'Missing skills', values: this.s.skills.filter((x: any) => x.score == null && !x.level) },
+      { label: 'Needs assessment', values: this.s.skills.filter((x: any) => x.score == null && !x.level) },
       { label: 'Self-reported only', values: this.s.skills.filter((x: any) => x.score == null && x.level) },
     ].filter((g) => g.values.length);
   }
-  get coverage() {
-    return Math.round(
-      (100 * this.s.skills.filter((x: any) => x.score >= 70).length) / (this.s.skills.length || 1),
-    );
-  }
+  get coverage(){return this.s.measurement?.coverage.percent??0}
+  reported:any={};
+  localDate(date:any){return new Intl.DateTimeFormat('sv-SE',{timeZone:this.s.zone}).format(new Date(date))}
+  accuracyOf(a:any[]){const n=a.reduce((s,x)=>s+x.evaluated,0);return n?Math.round(a.reduce((s,x)=>s+x.correct,0)*100/n):'—'}
   get estimate() {
     return Math.max(
       1,
@@ -963,6 +951,7 @@ class App {
   get sessionModes() {
     return Array.from(new Set<string>(this.s.sessions.map((x: any) => x.mode)));
   }
+  get baseline(){return this.records.some((x:any)=>x.mode==='Initial assessment')}
   get daily() {
     const completed = this.s.week.days.find((d: any) => d.today)?.attempt;
     return this.s.sessions?.find((x: any) => (completed ? x.id === completed : x.period === this.s.daily));
@@ -1041,7 +1030,7 @@ class App {
   async loadSession() {
     await this.pending;
     const data = await request('session/' + this.param);
-    this.session = data.session;
+    this.session = data.session;this.reported=JSON.parse(data.session.result||'{}');
     this.qs = data.questions;
     this.stats.changes = data.scores;
     this.index = Math.max(
@@ -1152,9 +1141,9 @@ class App {
   async loadBoard() {
     const sequence = ++this.boardSequence;
     const result = await request(
-      'board?' + new URLSearchParams({ ...this.boardFilter, scope: this.scope, period: this.period }),
+      'board?' + new URLSearchParams(this.route==='dashboard'?{scope:'Global',period:'All time'}:{ ...this.boardFilter, scope: this.scope, period: this.period }),
     );
-    if (sequence === this.boardSequence) this.board = result;
+    if(sequence===this.boardSequence){this.board=result;if(this.route==='dashboard')this.s.board=result;}
   }
   analyze() {
     const f = this.filters;
@@ -1166,12 +1155,12 @@ class App {
           x.submitted &&
           Date.parse(x.submitted) >= cutoff &&
           (!f.mode || x.mode === f.mode) &&
-          (!f.goal || x.goalId === f.goal) &&
+          x.goalId === (f.goal||this.s.active.id) &&
           (!f.skill || scores.some((r: any) => r.attemptId === x.id)),
       )
       .reverse();
     let answers = this.s.stats.filter(
-      (x: any) => sessions.some((a: any) => a.id === x.attemptId) && (!f.skill || x.skillId === f.skill),
+      (x: any) => x.evaluated && sessions.some((a: any) => a.id === x.attemptId) && (!f.skill || x.skillId === f.skill),
     );
     let avg = (arr: any[], key: string) =>
       Math.round(arr.reduce((n, x) => n + x[key], 0) / (arr.length || 1));
@@ -1183,14 +1172,12 @@ class App {
       ),
     }));
     let calendar = Array.from({ length: Math.min(90, f.range) }, (_, i) => {
-      let date = new Date(Date.now() - (Math.min(90, f.range) - i - 1) * 86400000)
-        .toISOString()
-        .slice(0, 10);
-      return { date, count: sessions.filter((x: any) => x.submitted.startsWith(date)).length };
+      let date=this.localDate(Date.now() - (Math.min(90, f.range) - i - 1) * 86400000);
+      return { date, count: sessions.filter((x: any) => this.localDate(x.submitted)===date).length };
     });
     const groups = new globalThis.Map<string, any[]>();
     for (const x of sessions) {
-      const t = new Date(x.submitted);
+      const t = new Date(this.localDate(x.submitted));
       t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7));
       let k = t.toISOString().slice(0, 10);
       if (!groups.has(k)) groups.set(k, []);
@@ -1199,7 +1186,7 @@ class App {
     const weeks = [...groups].map(([date, a]) => ({
       date,
       count: a.length,
-      score: avg(a, 'accuracy'),
+      score: this.accuracyOf(a),
       readiness: a.at(-1).readiness,
     }));
     this.analysis = {
@@ -1208,7 +1195,7 @@ class App {
       diff,
       calendar,
       weeks,
-      accuracy: avg(answers, 'score'),
+      accuracy: answers.length?Math.round(100*answers.filter((x:any)=>x.score>=70).length/answers.length):'—',
       minutes: Math.round(sessions.reduce((n: number, x: any) => n + x.seconds, 0) / 60),
       practical: avg(
         answers.filter((x: any) => ['Practical', 'Coding'].includes(x.format)),
@@ -1226,7 +1213,7 @@ class App {
             first: seen[0]?.score,
             last: seen.at(-1)?.score,
             retention: seen.length > 1 ? seen.at(-1).score - seen[0].score : null,
-            score: avg(group, 'score'),
+            score: group.length?Math.round(100*group.filter((x:any)=>x.score>=70).length/group.length):0,
             errors: group.filter((a: any) => a.score < 70).length,
             total: group.length,
           };

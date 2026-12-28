@@ -22,7 +22,7 @@
       @if (data) {
         @let c = data.config;
         @switch (current) {
-          @case ('V3 management') {
+          @case ('V4 management') {
             <v3-operations [catalog]="data.catalog" />
           }
           @case ('Account approvals') {
@@ -175,7 +175,7 @@
                   </label>
                 }
                 @if (current === 'System') {
-                  <h3>PraGa Test V3.0</h3>
+                  <h3>PraGa Test V4.0</h3>
                   <form class="stack" (ngSubmit)="password(old, next, confirm)">
                     <label>
                       Current password
@@ -231,7 +231,13 @@
                   <p>Provider URLs, API credentials and RSS feeds are configured on the server.</p>
                 }
                 @if (current === 'System') {
-                  <h3>Skill capability thresholds</h3>
+                  <h3>Evidence requirements</h3><div class="fields">
+<label>Current window in days<input type="number" [(ngModel)]="c.windowDays"></label>
+<label>Minimum distinct tasks<input type="number" [(ngModel)]="c.requiredTasks"></label>
+<label>Expert tasks<input type="number" [(ngModel)]="c.expertTasks"></label>
+<label>Retention interval in days<input type="number" [(ngModel)]="c.retentionDays"></label>
+<label>Required coverage %<input type="number" [(ngModel)]="c.requiredCoverage"></label></div>
+<h3>Skill capability thresholds</h3>
                   <div class="fields">
                     @for (
                       b of ['Expert', 'Advanced', 'Proficient', 'Developing'];

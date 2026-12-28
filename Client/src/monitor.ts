@@ -1,3 +1,4 @@
+import { SignInHelp } from './support';
 import { Component, Input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -6,7 +7,7 @@ import { request } from './request';
 @Component({
   selector: 'praga-monitor',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, SignInHelp],
   templateUrl: './monitor.html',
 })
 export class Monitor {
@@ -156,7 +157,7 @@ export class Monitor {
     return (this.data?.users || []).filter(
       (u: any) =>
         (!this.status || u.status === this.status) &&
-        (u.email + ' ' + u.fullName + ' ' + u.id).toLowerCase().includes(this.query.toLowerCase()),
+        (u.email + ' ' + u.userName + ' ' + u.fullName + ' ' + u.id).toLowerCase().includes(this.query.toLowerCase()),
     );
   }
   get a() {
@@ -239,7 +240,7 @@ export class Monitor {
       const title = this.person ? 'Learner ' + this.person.fullName : this.view + ' · ' + this.range;
       await request('admin/export', { title: type, route: this.person?.id || this.view });
       const records = [
-        ['PraGa Test V3.0', title],
+        ['PraGa Test V4.0', title],
         ['Period', this.person ? 'All time' : this.range],
         ...(this.person ? [] : this.rows(this.data.totals).map((x) => [x.key, x.value])),
         ...this.rows(this.a).map((x) => [x.key, x.value]),
@@ -252,7 +253,7 @@ export class Monitor {
           t.skill + ' / ' + t.format,
           t.mean + '% (' + t.count + ' answers)',
         ]),
-        ...this.a.skillData.map((s: any) => [s.name, s.average + '% · ' + s.assessed + ' scores']),
+        ...this.a.skillData.map((s: any) => [s.name, (s.average==null?'Insufficient evidence':s.average+'%')+' · '+s.learners+' eligible learners · '+s.assessed+' tasks']),
         ...this.a.trend.map((s: any) => [s.day.slice(0, 10), s.score + '/100 · ' + s.count + ' sessions']),
       ];
       await writeReport(type, records);

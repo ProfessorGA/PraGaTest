@@ -72,6 +72,7 @@
         }
       </div>
     </div>
+    <sign-in-help [person]="person" (saved)="select(person.id)" />
     @switch (tab) {
       @case ('Profile') {
         <div class="card stack">
@@ -189,7 +190,7 @@
     }
   } @else if (view === 'Live users' || view === 'Users') {
     <div class="between">
-      <input class="search" type="search" placeholder="Name, email or ID" [(ngModel)]="query" /><select
+      <input class="search" type="search" placeholder="Name, username, email or ID" [(ngModel)]="query" /><select
         [(ngModel)]="status"
       >
         <option value="">All statuses</option>

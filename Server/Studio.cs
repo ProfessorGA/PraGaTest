@@ -29,14 +29,6 @@ public static class Studio
         var tier = await db.Users.Where(m => m.Id == id).Select(m => m.Tier).SingleAsync();
         Check(!(await Platform.Policy(db)).For(tier).Features.Contains(kind), "This module is disabled by the plan administrator.");
     }
-    public static Dictionary<string, int> Languages(IConfiguration cfg)
-    {
-        var langs = new Dictionary<string, int> { { "C#", 51 }, { "Python", 71 }, { "JavaScript", 63 }, { "TypeScript", 74 }, { "Java", 62 }, { "SQL", 82 }, { "C++", 54 } };
-        foreach (var entry in cfg.GetSection("Judge:Languages").GetChildren())
-        if (int.TryParse(entry.Value, out int number) && number > 0)
-            langs[entry.Key] = number;
-        return langs;
-    }
     public static void Routes(RouteGroupBuilder api)
     {
         api.MapGet("/studio", async (Db db, ClaimsPrincipal user, IConfiguration cfg) =>
@@ -53,14 +45,14 @@ public static class Studio
                 earned,
                 balance = earned + ledger.Where(x => x.Amount < 0).Sum(x => x.Amount),
                 certs,
-                languages = Languages(cfg).Keys,
+                languages = Runner.Templates.Keys,
                 pushKey = cfg["Push:PublicKey"]
             };
         });
         api.MapPost("/file", async (DocumentEdit d, Db db, ClaimsPrincipal user) =>
         {
             var id = user.Uid();
-            Check(Kinds.Contains(d.Kind) && d.Key.Length is > 0 and <= 80 && d.Data.ValueKind == JsonValueKind.Object && d.Data.GetRawText().Length <= 65000, "Review the content and size.");
+            Check(Kinds.Contains(d.Kind) && d.Key.Length is > 0 and <= 80 && d.Data.ValueKind == JsonValueKind.Object && d.Data.GetRawText().Length <= (d.Kind=="Resume"?330000:65000), "Review the content and size.");
             if (!d.Delete)
             {
                 await Allow(db, id, d.Kind);
@@ -141,38 +133,14 @@ public static class Studio
             }
             catch { throw new InvalidInput("Unable to import this posting. Paste its text instead."); }
         }).RequireRateLimiting("generate");
+        api.MapGet("/runtimes",(IHttpClientFactory f,IConfiguration cfg)=>new Runner(cfg,f).Discover());
         api.MapPost("/compile", async (RunRequest r, IConfiguration cfg, Db db, IHttpClientFactory factory, ClaimsPrincipal actor) =>
         {
             await Allow(db, actor.Uid(), "Code");
             Check(await db.Profiles.AnyAsync(x => x.MemberId == actor.Uid() && x.Consent), "Enable external processing before submitting code.");
-            Check(r.Code.Length is > 0 and < 16000 && r.Input.Length <= 3000 && r.Expected.Length <= 3000 && Languages(cfg).ContainsKey(r.Language), "Invalid code or language.");
-            Check(cfg["Judge:Url"]?.StartsWith("https://") == true, "Isolated execution is unavailable. Your code has not run.");
-            using var http = factory.CreateClient("external");
-            if (cfg["Judge:Token"] is string token)
-                http.DefaultRequestHeaders.Add("X-Auth-Token", token);
-            using var response = await http.PostAsJsonAsync(cfg["Judge:Url"]!.TrimEnd('/') + "/submissions?wait=true", new
-            {
-                source_code = r.Code,
-                language_id = Languages(cfg)[r.Language],
-                stdin = r.Input,
-                expected_output = r.Expected,
-                cpu_time_limit = 2,
-                wall_time_limit = 5,
-                memory_limit = 128000,
-                max_file_size = 512,
-                enable_network = false
-            });
-            Check(response.IsSuccessStatusCode, "Execution service unavailable.");
-            var result = await response.Content.ReadFromJsonAsync<JsonElement>();
-            string Field(string k) => result.TryGetProperty(k, out var v) ? v.ToString() : "";
-            return new
-            {
-                status = Field("status"),
-                output = Field("stdout"),
-                error = Field("stderr") + Field("compile_output"),
-                time = Field("time"),
-                memory = Field("memory")
-            };
+            var runner=new Runner(cfg,factory);
+            var row=await runner.Resolve(r.Language);
+            return await runner.Run(row,r.Code,r.Input,r.Expected);
         }).RequireRateLimiting("generate");
     }
 }

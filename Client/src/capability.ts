@@ -44,27 +44,14 @@ export class Capability {
     this.total = skills.length;
     this.best = skills.slice(0, 5);
     this.areas = skills
-      .filter((x) => x.score < s.bands[1])
+      .filter((x) => x.score < s.bands[2])
       .reverse()
       .slice(0, 5);
-    this.coverage = s.skills.length
-      ? Math.round((100 * skills.filter((x) => x.score >= s.bands[2]).length) / s.skills.length)
-      : 0;
-    const palette = ['#6744eb', '#3082f3', '#13ad8c', '#eba525', '#e85d71', '#adb7ce'];
-    let start = 0;
-    this.groups = [
-      'Expert',
-      'Advanced',
-      'Proficient',
-      'Developing',
-      'Needs Improvement',
-      'Not Yet Assessed',
-    ].map((name, i) => {
-      const items = s.skills.filter((x: any) =>
-        i === 5
-          ? x.score == null
-          : x.score != null && x.score >= (s.bands[i] ?? 0) && x.score < (s.bands[i - 1] ?? 101),
-      );
+    this.coverage=s.measurement?.coverage.percent??0;
+    const palette=['#6744eb','#3082f3','#13ad8c','#eba525','#e85d71','#adb7ce','#7586b8','#298683','#bc7941'];
+    let start=0;
+    this.groups=['Expert','Advanced','Proficient','Developing','Needs Improvement','Not assessed','Provisional','Validation pending','Stale'].map((name,i)=>{
+      const items=s.skills.filter((x:any)=>(x.proof?.status||'Not assessed')===name);
       const width = (100 * items.length) / Math.max(s.skills.length, 1);
       const g = {
         name,
@@ -72,14 +59,14 @@ export class Capability {
         width,
         start,
         color: palette[i],
-        range: i === 5 ? '' : (s.bands[i] ?? 0) + '–' + ((s.bands[i - 1] ?? 101) - 1) + '%',
+        range: i >= 5 ? '' : (s.bands[i] ?? 0) + '–' + ((s.bands[i - 1] ?? 101) - 1) + '%',
       };
       start += width;
       return g;
     });
     this.records = s.sessions.filter((a: any) => a.submitted && a.goalId === s.active.id).reverse();
     const ids = this.records.map((r) => r.id);
-    this.stats = s.stats.filter((a: any) => ids.includes(a.attemptId));
+    this.stats = s.stats.filter((a: any) => a.evaluated && ids.includes(a.attemptId));
     this.sum = Math.round(this.records.reduce((a, b) => a + b.seconds, 0) / 60);
     const repeats = new Map<number, any[]>();
     for (const x of [...this.stats].sort((a, b) => ids.indexOf(a.attemptId) - ids.indexOf(b.attemptId))) {
@@ -116,6 +103,9 @@ export class Capability {
         date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
         d = date.toISOString().slice(0, 10);
       }
+      if(this.metric.includes('accuracy')){
+        if(a.evaluated){const sum=map.get(d)||[0,0];sum[0]+=a.correct;sum[1]+=a.evaluated;map.set(d,sum)}continue
+      }
       const v =
         this.metric === 'Knowledge'
           ? JSON.parse(a.breakdown || '[]')[0]
@@ -130,7 +120,7 @@ export class Capability {
     }
     this.trend = [...map].map(([day, values]) => ({
       day,
-      score: Math.round(
+      score: this.metric.includes("accuracy") ? Math.round(100*values[0]/values[1]):Math.round(
         values.reduce((a, b) => a + b, 0) / (this.metric === 'Study minutes' ? 1 : values.length),
       ),
     }));

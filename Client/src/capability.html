@@ -3,6 +3,17 @@
     <h3>Skill Capability</h3>
     <span class="pill">{{ total }} of {{ s.skills.length }} assessed</span>
   </div>
+  @if(s.measurement; as m){
+  <div class="chips"><span>Evidence coverage · {{m.coverage.percent??'—'}}%</span><span>Target attainment · {{m.attainment.percent??'—'}}%</span><span>Accuracy · {{m.accuracy.numerator}}/{{m.accuracy.denominator}} {{m.accuracy.percent==null?'':m.accuracy.percent+'%'}}</span></div>
+  <details><summary>Why this score?</summary>
+  <p>{{m.missing.length?'More evidence needed':'Current role fit'}} · {{m.readiness??'—'}} / 100</p>
+  <p>Knowledge {{m.knowledge??'—'}} · Applied {{m.applied??'—'}} · Interview {{m.interview??'—'}}. Only measured dimensions count.</p>
+  @for(item of m.missing;track item){<p>{{item}}</p>}
+  <p>Coverage {{m.coverage.numerator}}/{{m.coverage.denominator}} required weight. Attainment {{m.attainment.numerator}}/{{m.attainment.denominator}} meets {{s.bands[2]}}%. Accuracy counts evaluated answers at 70% or more across {{m.assessments}} submitted sessions.</p>
+  <small>Benchmark v{{m.version}} · {{m.at|date}} · {{m.days}} days for proficiency · {{m.legacy}} legacy sessions excluded from current validation</small>
+  <table class="evidence-table"><thead><tr><th>Skill</th><th>Status</th><th>Tasks</th></tr></thead><tbody>
+  @for(x of s.skills;track x.id){<tr><td><button class="text" (click)="select(x)">{{x.name}}</button></td><td>{{x.proof.status}} {{x.score!=null?x.score+'%':''}}</td><td>{{x.proof.tasks}}</td></tr>}
+  </tbody></table></details>}
   <div class="vgrid">
     <div class="wheel">
       <svg viewBox="0 0 150 150" aria-label="Skill capability distribution">
@@ -76,9 +87,14 @@
   @if (selected) {
     <div class="callout stack">
       <div class="between">
-        <h3>{{ selected.name }}</h3>
+        <h3>{{ selected.name }} · {{selected.proof.status}}</h3>
         <button class="text" (click)="selected = null">Close</button>
       </div>
+      @let proof=selected.proof;
+      <p>{{proof.correct}}/{{proof.tasks}} correct · {{proof.sessions}} sessions · {{proof.applied}} applied · {{proof.dates}} dates. Last evidence {{(proof.last|date)||'—'}} · {{proof.older}} older items.</p>
+      <p>Target {{s.bands[2]}}% · Change from prior period {{proof.delta??'—'}} points</p>
+      @if(proof.missing.length){<p>More evidence needed · {{proof.missing.join(' · ')}}</p>}
+      <a [href]="'#/lesson/'+selected.id">Review {{selected.name}} and take a diagnostic →</a>
       @if (history.length) {
         <p>
           {{ history.at(-1).score - history[0].score }} points since the first attempt ·
@@ -129,7 +145,18 @@
         ><small>{{ trend.at(-1).day }} · {{ trend.at(-1).score }}</small>
       </div>
     }
-    <div class="vgrid">
+    @if(s.measurement; as m){
+  <div class="chips"><span>Evidence coverage · {{m.coverage.percent??'—'}}%</span><span>Target attainment · {{m.attainment.percent??'—'}}%</span><span>Accuracy · {{m.accuracy.numerator}}/{{m.accuracy.denominator}} {{m.accuracy.percent==null?'':m.accuracy.percent+'%'}}</span></div>
+  <details><summary>Why this score?</summary>
+  <p>{{m.missing.length?'More evidence needed':'Current role fit'}} · {{m.readiness??'—'}} / 100</p>
+  <p>Knowledge {{m.knowledge??'—'}} · Applied {{m.applied??'—'}} · Interview {{m.interview??'—'}}. Only measured dimensions count.</p>
+  @for(item of m.missing;track item){<p>{{item}}</p>}
+  <p>Coverage {{m.coverage.numerator}}/{{m.coverage.denominator}} required weight. Attainment {{m.attainment.numerator}}/{{m.attainment.denominator}} meets {{s.bands[2]}}%. Accuracy counts evaluated answers at 70% or more across {{m.assessments}} submitted sessions.</p>
+  <small>Benchmark v{{m.version}} · {{m.at|date}} · {{m.days}} days for proficiency · {{m.legacy}} legacy sessions excluded from current validation</small>
+  <table class="evidence-table"><thead><tr><th>Skill</th><th>Status</th><th>Tasks</th></tr></thead><tbody>
+  @for(x of s.skills;track x.id){<tr><td><button class="text" (click)="select(x)">{{x.name}}</button></td><td>{{x.proof.status}} {{x.score!=null?x.score+'%':''}}</td><td>{{x.proof.tasks}}</td></tr>}
+  </tbody></table></details>}
+  <div class="vgrid">
       <div>
         <h4>Target coverage · {{ coverage }}%</h4>
         <div class="bar"><i [style.width.%]="coverage"></i></div>

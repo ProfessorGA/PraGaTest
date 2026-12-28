@@ -83,29 +83,21 @@ public static class Monitoring
                                  x.Question.Difficulty,
                                  x.Question.Format,
                                  x.Score,
-                                 answered = x.Value != "",
+                                 answered = x.Value != "",evaluated=x.Basis=="Reviewed"||x.Basis=="Isolated tests",
                                  a.MemberId,
                                  a.Submitted
                              }).ToListAsync();
-        var evidence = await (from e in db.Scores join a in attempts on e.AttemptId equals a.Id where q.Skill == 0 || q.Skill == e.SkillId orderby a.Submitted select new { e.SkillId, e.Score, a.MemberId }).ToListAsync();
+        var evidence=await Measurement.Cohort(db,attempts,q.Skill);
         var names = await db.Catalog.AsNoTracking().ToDictionaryAsync(e => e.Id, e => e.Name);
         var groups = rows.GroupBy(x => x.MemberId).ToArray();
         int? Mean(IEnumerable<int> ns) => ns.Any() ? Scoring.Avg(ns) : null;
         var skillData = evidence.GroupBy(x => x.SkillId).Select(g =>
         {
-            var learners = g.GroupBy(x => x.MemberId).ToArray();
-            var repeated = learners.Where(x => x.Count() > 1).ToArray();
-            return new
-            {
-                name = names[g.Key],
-                learners = learners.Length,
-                average = Mean(learners.Select(x => x.Last().Score)),
-                assessed = g.Count(),
-                retests = repeated.Length,
-                change = Mean(repeated.Select(x => x.Last().Score - x.First().Score))
-            };
+            var learners=g.Where(x=>x.Proof.Sufficient).ToArray();
+            var changes=learners.Where(x=>x.Proof.Delta!=null).ToArray();
+            return new{name=names[g.Key],learners=learners.Length,average=Mean(learners.Select(x=>x.Proof.Estimate!.Value)),assessed=g.Sum(x=>x.Proof.Tasks),retests=changes.Length,change=Mean(changes.Select(x=>x.Proof.Delta!.Value))};
         }).OrderBy(x => x.average).ToArray();
-        var answered = answers.Where(x => x.answered).ToList();
+        var answered = answers.Where(x => x.answered&&x.evaluated).ToList();
         var retests = answered.GroupBy(x => new { x.MemberId, x.ItemId }).Where(g => g.Count() > 1).Select(g => g.OrderBy(x => x.Submitted).ToArray()).ToArray();
         var retained = retests.Where(a => a[0].Score >= 70).ToArray();
         var analysis = new
@@ -119,12 +111,12 @@ public static class Monitoring
             assessments = rows.Length,
             answered = answers.Count(x => x.answered),
             skipped = answers.Count(x => !x.answered),
-            correct = answers.Count(x => x.Score >= 70),
-            incorrect = answers.Count(x => x.answered && x.Score < 70),
-            accuracy = Mean(answered.Select(x => x.Score >= 70 ? 100 : 0)),
+            evaluated=answered.Count, pending=answers.Count(x=>x.answered&&!x.evaluated),correct = answered.Count(x => x.Score >= 70),
+            incorrect = answered.Count(x => x.Score < 70),
+            version=Measurement.Version,accuracy = new Ratio(answered.Count(x=>x.Score>=70),answered.Count).Percent,
             readiness = Mean(groups.Select(g => g.Last().Readiness)),
-            knowledge = Mean(groups.Select(g => g.Last().Breakdown.As<int[]>().FirstOrDefault())),
-            practical = Mean(answers.Where(x => x.Format == "Practical" || x.Format == "Coding").Select(x => x.Score)),
+            knowledge = Mean(groups.Select(g => g.Last().Breakdown.As<int?[]>().FirstOrDefault()).OfType<int>()),
+            practical = Mean(answered.Where(x => x.Format == "Practical" || x.Format == "Coding").Select(x => x.Score)),
             improvement = Mean(groups.Where(x => x.Count() > 1).Select(x => x.Last().Readiness - x.First().Readiness)),
             consistency = Mean(groups.Select(g => g.Last().Consistency)),
             xp = rows.Sum(x => x.Xp),
@@ -136,10 +128,10 @@ public static class Monitoring
             practicalTasks = answers.Count(x => x.answered && (x.Format == "Practical" || x.Format == "Coding")),
             confidence = groups.Length < 5 || rows.Length < 10 ? "Limited evidence" : groups.Length < 25 ? "Developing" : "Broader sample",
             skillData,
-            difficult = answers.Where(x => x.answered && x.Score < 70).GroupBy(x => x.ItemId).OrderByDescending(g => g.Count()).Take(12).Select(g => new { question = g.Key, skill = names[g.First().SkillId], missed = g.Count() }).ToArray(),
-            difficulty = answers.GroupBy(x => x.Difficulty).Select(g => new { label = g.Key, score = Mean(g.Select(x => x.Score)), count = g.Count() }).ToArray(),
+            difficult = answered.Where(x => x.answered && x.Score < 70).GroupBy(x => x.ItemId).OrderByDescending(g => g.Count()).Take(12).Select(g => new { question = g.Key, skill = names[g.First().SkillId], missed = g.Count() }).ToArray(),
+            difficulty = answered.GroupBy(x => x.Difficulty).Select(g => new { label = g.Key, score = Mean(g.Select(x => x.Score)), count = g.Count() }).ToArray(),
             distribution = new[] { 0, 20, 40, 60, 80 }.Select(low => new { low, count = groups.Count(g => g.Last().Readiness >= low && g.Last().Readiness < (low == 80 ? 101 : low + 20)) }).ToArray(),
-            trend = rows.GroupBy(x => x.Submitted!.Value.Date).Select(g => new { day = g.Key, count = g.Count(), accuracy = Mean(g.Select(x => x.Accuracy)), score = Mean(g.Select(x => x.Readiness)), practical = Mean(g.Select(x => x.Practical)) }).ToArray()
+            trend = rows.GroupBy(x => x.Submitted!.Value.Date).Select(g => new { day = g.Key, count = g.Count(), accuracy=Measurement.Accuracy(g).Percent, score = Mean(g.Select(x => x.Readiness)), practical = Mean(g.Select(x => x.Practical)) }).ToArray()
         };
         return (groups.Length, analysis);
     }
@@ -160,7 +152,7 @@ public static class Monitoring
                              select new
                              {
                                  m.Id,
-                                 m.Email,
+                                 m.Email,m.UserName,
                                  m.FullName,
                                  m.EmailConfirmed,
                                  m.Approval,
@@ -190,7 +182,7 @@ public static class Monitoring
             return new
             {
                 m.Id,
-                m.Email,
+                m.Email,m.UserName,
                 m.FullName,
                 m.EmailConfirmed,
                 m.Approval,
@@ -269,18 +261,21 @@ public static class Monitoring
         var times = sessions.Where(x => x.Submitted != null).Select(x => x.Submitted!.Value).ToArray();
         var analysis = await Aggregate(db, new(DateTime.UnixEpoch, DateTime.UtcNow, Person: id));
         var points = sessions.Sum(x => x.Xp);
-        var opted = await db.Profiles.AnyAsync(x => x.MemberId == id && x.Public);
-        var rank = opted && times.Length > 0 ? 1 + await db.Profiles.CountAsync(x => x.Public && !x.Member!.Demo && !x.Member.Suspended && db.Sessions.Where(a => a.MemberId == x.MemberId).Sum(a => a.Xp) > points) : (int?)null;
+        var standing=(await Routes.Rankings(db,id,"Global","All time")).Json().As<System.Text.Json.JsonElement>();
+        var rank=standing.TryGetProperty("myRank",out var pos)?(pos.ValueKind==System.Text.Json.JsonValueKind.Number?pos.GetInt32():(int?)null):(int?)null;
         return Results.Ok(new
         {
             m.Id,
             m.FullName,
-            m.Email,
+            m.Email,m.UserName,
             m.EmailConfirmed,
             m.Approval,
             m.Suspended,
             m.Created,
             rank,
+            locked=m.LockoutEnd>DateTimeOffset.UtcNow,
+            hasRecovery=await db.Files.AnyAsync(x=>x.MemberId==id&&x.Kind=="Recovery"&&x.Key==""),
+            lastLogin=await db.Logins.Where(x=>x.MemberId==id).MaxAsync(x=>(DateTime?)x.Created),
             profile = await db.Profiles.SingleOrDefaultAsync(x => x.MemberId == id),
             skills = await db.Claims.Where(x => x.MemberId == id).ToListAsync(),
             goals = await db.Goals.Where(x => x.MemberId == id).ToListAsync(),

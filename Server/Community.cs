@@ -28,10 +28,10 @@ public static class Community
                     db.Add(new Credential { Title = title, Learner = p.Name, MemberId = id, Result = result });
             }
             var assessments = await db.Sessions.Where(a => a.MemberId == id && a.Submitted != null).OrderByDescending(a => a.Accuracy).ToListAsync();
-            var completed = assessments.FirstOrDefault(x => x.Accuracy >= 70);
+            var completed = assessments.FirstOrDefault(x => x.Accuracy >= 70&&x.Pending==0&&x.Evaluated>0);
             if (completed != null)
                 Issue("Assessment milestone", "Assessment " + completed.Id + " · " + completed.Accuracy + "% average");
-            var practical = await db.Answers.Where(x => x.Attempt!.MemberId == id && x.Attempt.Submitted != null && x.Question.Format == "Practical" && x.Score >= 70).OrderByDescending(x => x.Score).FirstOrDefaultAsync();
+            var practical = await db.Answers.Where(x => x.Attempt!.MemberId == id && x.Attempt.Submitted != null && x.Question.Format == "Practical" && x.Basis=="Reviewed" && x.Score >= 70).OrderByDescending(x => x.Score).FirstOrDefaultAsync();
             if (practical != null)
                 Issue("Practical assessment", "Practical score " + practical.Score + "%");
             if ((await Platform.Progress(db, await db.Users.SingleAsync(m => m.Id == id))).Streak > 0)
@@ -79,9 +79,9 @@ public static class Community
             var daily = await db.Sessions.Where(a => ids.Contains(a.MemberId) && a.Mode == "Daily challenge" && a.Submitted >= @from && a.Submitted < until).Select(x => new { x.MemberId, x.Submitted }).ToListAsync();
             var zones = learners.ToDictionary(m => m.Id, m => m.Zone);
             var completed = daily.Select(a => new { a.MemberId, d = Platform.Date(a.Submitted!.Value, zones[a.MemberId]) }).Distinct().GroupBy(x => new { x.MemberId, week = x.d.AddDays(-(((int)x.d.DayOfWeek + 6) % 7)) }).Count(g => g.Count() >= 5);
-            var skills = await (from e in db.Scores join a in db.Sessions on e.AttemptId equals a.Id where ids.Contains(a.MemberId) && a.Submitted >= @from && a.Submitted < until select new { a.MemberId, e.SkillId, e.Score, e.Id }).ToListAsync();
-            var bands = (await db.Config()).Bands;
-            var distribution = skills.OrderByDescending(x => x.Id).DistinctBy(x => (x.MemberId, x.SkillId)).GroupBy(x => bands.Count(v => v > x.Score)).Select(g => new { band = g.Key, count = g.Count() });
+            var skills=await Measurement.Cohort(db,db.Sessions.Where(a=>ids.Contains(a.MemberId)&&a.Submitted>=@from&&a.Submitted<until));
+            string[] labels=["Expert","Advanced","Proficient","Developing","Needs Improvement"];
+            var distribution=skills.Where(x=>labels.Contains(x.Proof.Status)).GroupBy(x=>Array.IndexOf(labels,x.Proof.Status)).Select(g=>new{band=g.Key,count=g.Count()});
             return Results.Ok(new
             {
                 modules,

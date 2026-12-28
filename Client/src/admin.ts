@@ -17,7 +17,7 @@ export class Admin {
   tabs = [
     'Overview',
     'Account approvals',
-    'V3 management',
+    'V4 management',
     'Reward',
     'Live users',
     'AI analytics',

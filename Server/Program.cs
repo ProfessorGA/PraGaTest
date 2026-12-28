@@ -51,6 +51,8 @@ services.AddHttpClient("external", c => { c.Timeout = TimeSpan.FromSeconds(35); 
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 services.AddScoped<Mentor>();
 services.AddScoped<Study>();
+services.AddScoped<Milestones>();
+services.AddSingleton<Daily>();services.AddHostedService(sp=>sp.GetRequiredService<Daily>());
 services.AddHostedService<Refresh>();
 services.AddRateLimiter(o =>
 {
@@ -82,7 +84,7 @@ app.Use(async (ctx, next) =>
     var h = ctx.Response.Headers;
     h["X-Content-Type-Options"] = "nosniff";
     h["Referrer-Policy"] = "no-referrer";
-    h["Content-Security-Policy"] = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'";
+    h["Content-Security-Policy"] = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'";
     if (ctx.Request.Headers.Origin.Count > 0 && !app.Environment.IsDevelopment() && ctx.Request.Headers.Origin != config["PublicUrl"] && ctx.Request.Method != "GET")
     {
         ctx.Response.StatusCode = 403;
@@ -103,6 +105,7 @@ app.Use(async (ctx, next) =>
     }
     catch (Exception ex) when (!ctx.Response.HasStarted)
     {
+        if(app.Environment.IsDevelopment()) app.Logger.LogDebug("Failure {Type} {Stack}",ex.GetType().Name,ex.StackTrace);
         var code = ex switch
         {
             InvalidInput or BadHttpRequestException => 400,
@@ -125,7 +128,14 @@ app.UseStaticFiles();
 app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
-app.MapGet("/health", () => new { status = "ok", version = "V3.0" });
+app.Use(async(ctx,next)=>{
+ var path=ctx.Request.Path.Value??"";
+ if(ctx.Request.Method!="POST"||!(path.StartsWith("/api/finish/")||path is "/api/profile" or "/api/admin/approval" or "/api/admin/member" or "/api/admin/support" or "/api/account" or "/api/admin/settings")){await next();return;}
+ await next();
+ if(ctx.Response.StatusCode is >=200 and <300)await app.Services.GetRequiredService<IHubContext<BoardHub>>().Clients.All.SendAsync("changed",DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+});
+app.Use((HttpContext c,RequestDelegate next)=>c.RequestServices.GetRequiredService<Milestones>().Run(c,next));
+app.MapGet("/health", () => new { status = "ok", version = "V4.0" });
 app.MapGet("/ready", async (Db db) => await db.Database.CanConnectAsync() && await db.Catalog.AnyAsync() ? Results.Ok(new { status = "ready", database = "connected" }) : Results.StatusCode(503));
 app.MapGroup("/api/auth").RequireRateLimiting("auth").AuthenticationRoutes();
 var api = app.MapGroup("/api").RequireAuthorization().RequireRateLimiting("api");
@@ -136,6 +146,10 @@ api.SessionRoutes();
 Platform.Routes(app, api);
 Studio.Routes(api);
 Community.Map(app, api);
+Support.Map(api);
+Milestones.Map(api);
+Daily.Map(api);Editorial.Map(api);
+api.MapGet("/admin/coverage",(Db db)=>CatalogV4.Report(db)).RequireAuthorization(p=>p.RequireRole("Admin"));
 api.MonitorRoutes();
 app.MapHub<BoardHub>("/board", o => { o.LongPolling.PollTimeout = TimeSpan.FromSeconds(12); o.CloseOnAuthenticationExpiration = true; }).RequireAuthorization();
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
@@ -156,6 +170,11 @@ using (var scope = app.Services.CreateScope())
             await Seed.Init(scope.ServiceProvider, db, config);
             await Curriculum.Install(db);
             await Tracks.Install(db);
+            if(!await db.Publications.AnyAsync(x=>x.Key=="cutover-v4")){
+              db.Add(new Publication{Key="cutover-v4",Status="Audit",Data=(await Measurement.Reconcile(db)).Json()});
+              await db.SaveChangesAsync();
+            }
+            await CatalogV4.Install(db);
             await init.CommitAsync();
             break;
         }

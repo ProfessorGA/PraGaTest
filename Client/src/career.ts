@@ -45,29 +45,13 @@ export const communication = [
     'The team agreed to test the new process. The operations lead will review the results next week.',
   ],
 ];
-export function compose(r: any) {
-  return Object.entries(r)
-    .filter(([k, v]) => k !== 'key' && v)
-    .map(([k, v]) => (k === 'name' ? String(v) : k.toUpperCase() + '\n' + v))
-    .join('\n\n');
+export function sections(r:any):string[]{
+ const all=['name','contact','location','links','summary','experience','internships','projects','education','skills','certifications','achievements','awards','languages','publications','other'];
+ return [...new Set(['name',...(Array.isArray(r.order)?r.order.filter((k:string)=>all.includes(k)):[]),...all])] as string[];
 }
-export function scoreReply(text: string, topic: string) {
-  const evidence = [
-    [/\b(i|we|my|our)\b/i, 'Identify your own role.'],
-    [/\b(because|since|therefore|so|reason|to avoid)\b/i, 'Explain your reasoning.'],
-    [/\d|\b(result|outcome|impact|improved|measured|confirmed)\b/i, 'Include a concrete outcome.'],
-    [
-      /\b(test|check|example|verified|review|compared|evaluated)\w*/i,
-      'Give an example or a way to check it.',
-    ],
-  ] as const;
-  const gaps = evidence.filter(([re]) => !re.test(text)).map((x) => x[1]);
-  return {
-    score: (4 - gaps.length) * 25,
-    why:
-      (gaps.join(' ') || 'Your example includes ownership, reasoning, evidence and a result.') +
-      (topic ? ' Connect it to ' + topic + '.' : ''),
-  };
+export function compose(r:any){return sections(r).filter(k=>r[k]).map(k=>(k==='name'?'':k.toUpperCase()+'\n')+r[k]).join('\n\n')}
+export function scoreReply(text:string,topic:string){
+ return {score:null,why:'Practice checklist · What was the situation? Describe your action, explain why and verify the outcome. '+(topic?'Connect it to '+topic+'.':'')};
 }
 function words(t: string) {
   return t
@@ -143,10 +127,7 @@ export function paths(s: any, interest = '') {
 }
 export function jobMatch(s: any, text: string) {
   const lines = text.split(/[\n;•]|\. (?=[A-Z])/).filter((x) => x.trim().length > 1);
-  const mentions = (line: string, name: string) =>
-    new RegExp('(^|[^a-z0-9])' + name.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&') + '(?![a-z0-9])', 'i').test(
-      line,
-    );
+  const mentions=matchesSkill;
   const skills = s.cat
     .filter((e: any) => e.enabled && e.kind === 'Skill' && mentions(text, e.name))
     .map((e: any) => e.name);
@@ -203,4 +184,20 @@ export function practice(job: any, m: any, s: any) {
     'Describe a disagreement about priorities and the outcome you helped achieve.',
     'What would you ask ' + c + ' about this role and its expectations for the first 90 days?',
   ];
+}
+
+export function matchesSkill(text:string,skill:string){
+ const aliases:Record<string,string>={'vue.js':'vue(?:\\.js)?','react':'react(?![ -]+native)','react native':'react[ -]+native','frontend developer':'front[ -]?end developer','c#':'c#|c sharp','selenium webdriver':'selenium(?: webdriver)?','rest assured':'rest[ -]?assured'};
+ const token=aliases[skill.toLowerCase()]||skill.replace(/[.*+?^$()|[\]\\{}]/g,'\\$&');
+ return new RegExp('(^|[^a-z0-9+#])(?:'+token+')(?![a-z0-9+#])','i').test(text);
+}
+export function suggestions(s:any,claims:any[],current:number,target:number,search:string,focus:string){
+ const keys=new Set(claims.map(x=>x.skillId));
+ const ids=(role:number)=>new Set(s.requirements.filter((r:any)=>r.roleId===role).map((r:any)=>r.skillId));
+ const now=ids(current),goal=ids(target);
+ const clean=(x:string)=>x.toLowerCase().replace(/[\s.-]/g,'');
+ return s.cat.filter((x:any)=>x.enabled&&x.kind==='Skill'&&!keys.has(x.id)&&(!search||clean(x.name).includes(clean(search))||matchesSkill(search,x.name))).map((x:any)=>{
+ const a=goal.has(x.id),b=now.has(x.id),f=focus&&matchesSkill(focus,x.name);
+ return {...x,weight:(a?5:0)+(b?2:0)+(f?10:0),why:[a&&'Core for your goal',b&&'Useful in your current role',a&&b&&'Transferable',f&&'Focus',!s.skills.some((v:any)=>v.id===x.id&&v.score!=null)&&'Needs assessment'].filter(Boolean).join(' · ')};
+ }).sort((a:any,b:any)=>b.weight-a.weight||a.name.localeCompare(b.name));
 }

@@ -1,4 +1,4 @@
-const cacheName = 'praga-static-3.0.1';
+const cacheName = 'praga-static-4.0.0';
 const safe = ['/offline.html', '/install-192.png', '/install-512.png', '/forge.svg', '/peak.svg'];
 self.addEventListener('install', (e) =>
   e.waitUntil(
