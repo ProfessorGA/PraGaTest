@@ -5,7 +5,7 @@ namespace Forge;
 
 public record Start(string Mode, int Count = 10, int SkillId = 0, string Topic = "", string Difficulty = "Adaptive", string Format = "Mixed", bool Timed = false, int? ActivityId = null);
 public record Save(int Id, string Value, bool Flag);
-public record Skill(int Id, string Name, int Importance, string Category, int? Score, int? Level, int Change, double Priority);
+public record Skill(int Id, string Name, int Importance, string Category, int? Score, int? Level, int Change, double Priority, Proficiency? Proof=null);
 public static class Scoring
 {
     public static int Weighted(int[] values, int[] weights) => (values.Zip(weights, (a, b) => a * b).Sum() / 100d).Round();
@@ -39,20 +39,19 @@ public class Study(Db db, Mentor ai, Milestones progress)
     public static string Period(string mode) => mode == "Daily challenge" ? "D" + DateTime.UtcNow.ToString("yyyyMMdd") : mode == "Weekly assessment" ? "W" + DateTime.UtcNow.Date.AddDays(-(((int)DateTime.UtcNow.DayOfWeek + 6) % 7)).ToString("yyyyMMdd") : "";
     public async Task<List<Skill>> Skills(Goal g)
     {
-        var research = await db.MarketHistory.Where(r => r.GoalId == g.Id).OrderByDescending(r => r.Id).FirstOrDefaultAsync();
-        var req = await db.Requirements.Where(r => r.RoleId == g.RoleId && r.ResearchId == (research == null ? (int?)null : research.Id)).OrderByDescending(x => x.Importance).ToListAsync();
+        var rules=await db.Config(g.RoleId);var zone=await db.Users.Where(m=>m.Id==g.MemberId).Select(m=>m.Zone).SingleAsync();
+        var req = await db.Requirements.Where(r => r.RoleId == g.RoleId && r.ResearchId == null).OrderByDescending(x => x.Importance).ToListAsync();
         var skills = await db.Catalog.Where(e => e.Kind == "Skill" && e.Enabled).ToDictionaryAsync(e => e.Id);
         var claims = await db.Claims.Where(x => x.MemberId == g.MemberId).ToDictionaryAsync(x => x.SkillId);
         if (req.Count == 0)
             req = claims.Keys.Concat(skills.Values.Where(s => s.Name == "Communication").Select(s => s.Id)).Distinct().Select(k => new Requirement { SkillId = k, Importance = 70, Category = "Suggested" }).ToList();
-        var evidence = await (from s in db.Scores join a in db.Sessions on s.AttemptId equals a.Id where a.GoalId == g.Id orderby s.Id descending select new { s, a.Seconds }).ToListAsync();
-        return req.Where(r => skills.ContainsKey(r.SkillId)).Select(r =>
-        {
-            var records = evidence.Where(e => e.s.SkillId == r.SkillId).ToList();
-            var last = records.FirstOrDefault()?.s;
-            int? level = claims.GetValueOrDefault(r.SkillId)?.Level;
-            var priority = (100 - (last?.Score ?? (level ?? 0) * 10)) * r.Importance / 100d + records.Take(4).Count(e => e.s.Score < 60) * 3 + Math.Min(14, (DateTime.UtcNow - (last?.Created ?? DateTime.UtcNow)).TotalDays) + Math.Min(10, (records.FirstOrDefault()?.Seconds ?? 0) / 180);
-            return new Skill(r.SkillId, skills[r.SkillId].Name, r.Importance, r.Category, last?.Score, level, last == null ? 0 : last.Score - last.Previous, priority);
+        var history=await Measurement.Read(db,g);
+        var at=DateTime.UtcNow;
+        return req.Where(r=>skills.ContainsKey(r.SkillId)).Select(r=>{
+          var proof=Measurement.Evaluate(history.Where(x=>x.Skill==r.SkillId).ToArray(),rules,zone,at);
+          var score=proof.Sufficient?proof.Estimate:null;
+          double priority=(100-(score??0))*r.Importance/100d+(proof.Last==null?10:Math.Min(14,(at-proof.Last.Value).TotalDays));
+          return new Skill(r.SkillId,skills[r.SkillId].Name,r.Importance,r.Category,score,claims.GetValueOrDefault(r.SkillId)?.Level,proof.Delta??0,priority,proof);
         }).ToList();
     }
     public async Task<List<Activity>> Plan(Goal g, List<Skill> skills, bool renew = false, bool adapt = false)
@@ -143,7 +142,7 @@ public class Study(Db db, Mentor ai, Milestones progress)
             answer = Keywords(good + " " + why);
             why = good + ". " + why;
         }
-        return new Item { Prompt = prompt, Answer = answer, Options = Shuffle(options).Json(), SkillId = skill.Id, Explanation = why, Format = format, Difficulty = difficulty, Source = basis?.Source.StartsWith("https://") == true ? basis.Source : "Editorial practice variant" };
+        return new Item { Family = basis==null?"":Measurement.Family(basis),Prompt = prompt, Answer = answer, Options = Shuffle(options).Json(), SkillId = skill.Id, Explanation = why, Format = format, Difficulty = difficulty, Source = basis?.Source.StartsWith("https://") == true ? basis.Source : "Editorial practice variant" };
     }
     public async Task<int> Begin(string id, Start input)
     {
@@ -285,12 +284,14 @@ public class Study(Db db, Mentor ai, Milestones progress)
                 return new
                 {
                     x.Id,
+                    basis=finished?x.Basis:null,
                     x.Value,
                     x.Flag,
                     q.SkillId,
                     q.Format,
                     q.Prompt,
                     q.Difficulty,
+                    rubric=finished?q.Rubric:null,
                     x.ItemId,
                     options = q.Options.As<string[]>().OrderBy(o => StableOrder(o, x.Id)),
                     answer = finished ? q.Answer : null,
@@ -337,17 +338,17 @@ public class Study(Db db, Mentor ai, Milestones progress)
             string feedback = "Skipped";
             if (v != "")
             {
-                if (Choice(q.Format))
+                if (Choice(q.Format)||q.Options.As<string[]>().Length>0)
                 {
                     score = Scoring.GradeChoice(v, q.Answer);
                     feedback = score == 100 ? "Correct." : "The selection does not match the complete solution.";
                 }
                 else if (q.Format == "Coding")
                 {
-                    var result = p.Consent ? await ai.RunCode(q, v) : null;
-                    Check(result != null, "Code requires consent and a configured isolated Judge0 service. Clear this answer to skip it.");
-                    score = result!.Scores[0];
-                    feedback = result.Feedback;
+                    var judge = p.Consent ? await ai.RunCode(q, v) : null;
+                    Check(judge != null, "Code requires consent and a configured isolated Judge0 service. Clear this answer to skip it.");
+                    score = judge!.Scores[0];
+                    feedback = judge.Feedback;
                 }
                 else
                 {
@@ -356,6 +357,7 @@ public class Study(Db db, Mentor ai, Milestones progress)
                     feedback = decision?.Feedback ?? "Local keyword estimate. Compare the main ideas with the model answer below.";
                 }
             }
+            r.Basis=v==""?"Skipped":q.Source.StartsWith("AI draft")?"Unreviewed":q.Format=="Coding"?"Isolated tests":(Choice(q.Format)||q.Options.As<string[]>().Length>0)?"Reviewed":"Practice feedback";
             evaluated.Add((r, score, feedback));
             if(evaluated.Count%5==0||evaluated.Count==answers.Count)await progress.Step("Marking answers · "+evaluated.Count+" of "+answers.Count,evaluated.Count,answers.Count+1,target:key);
         }
@@ -377,7 +379,7 @@ public class Study(Db db, Mentor ai, Milestones progress)
         {
             r.Feedback = feedback;
             r.Score = score;
-            if (!priorIds.Contains(r.ItemId) && score >= 70)
+            if (Measurement.Eligible(r.Basis)&&!priorIds.Contains(r.ItemId) && score >= 70)
                 Credit(r.Question.Format is "Practical" or "Coding" ? "Practical task" : "Correct answer", "answer-" + r.Id, r.Question.Difficulty switch
                 {
                     "Beginner" => 5,
@@ -385,26 +387,19 @@ public class Study(Db db, Mentor ai, Milestones progress)
                     _ => 10
                 });
         }
-        foreach (var group in answers.GroupBy(x => x.Question.SkillId))
-        {
-            int? old = prior.Find(x => x.Id == group.Key)?.Score;
-            var result = Scoring.Avg(group.Select(x => x.Score));
-            int current = old == null ? result : (old.Value * .65 + result * .35).Round();
-            db.Add(new Evidence { AttemptId = key, SkillId = group.Key, Score = current, Previous = old ?? 0 });
-            if (old is not null && current > old && xp > 0 && a.Period == null)
-                Credit("Skill improvement", "improve-" + group.Key, 3);
-            if (current >= 90 && old is < 90 && xp > 0)
-                Credit("Skill mastery", "mastery-" + group.Key, 5);
+        foreach(var group in answers.Where(x=>Measurement.Eligible(x.Basis)).GroupBy(x=>x.Question.SkillId)){
+            var old=prior.Find(x=>x.Id==group.Key);
+            db.Add(new Evidence{AttemptId=key,SkillId=group.Key,Score=Scoring.Avg(group.Select(x=>x.Score)),Previous=old?.Proof?.Estimate??0});
         }
-        var recent = await db.Answers.Where(x => x.Attempt!.GoalId == g.Id && x.Attempt.Submitted != null).Include(x => x.Question).OrderByDescending(x => x.Attempt!.Submitted).ThenByDescending(x => x.Id).Take(60).ToListAsync();
-        var all = answers.Concat(recent).ToArray();
-        var previous = history.FirstOrDefault(x => x.GoalId == g.Id)?.Breakdown.As<int[]>() ?? [];
-        // A focused session must not wipe out evidence for an untested dimension.
-        int Part(int index, Func<Item, bool> test) => Scoring.Avg(all.Where(x => test(x.Question)).Select(x => x.Score), previous.ElementAtOrDefault(index));
+        a.Algorithm=Measurement.Version;
+        a.Evaluated=answers.Count(x=>Measurement.Eligible(x.Basis));
+        a.Skipped=answers.Count(x=>x.Basis=="Skipped");
+        a.Pending=answers.Count-a.Skipped-a.Evaluated;
+        a.Correct=answers.Count(x=>Measurement.Eligible(x.Basis)&&x.Score>=70);
         a.Submitted = DateTime.UtcNow;
         a.Seconds = Math.Min(a.Limit == 0 ? 86400 : a.Limit, (int)(a.Submitted.Value - a.Created).TotalSeconds);
-        a.Accuracy = Scoring.Avg(answers.Select(x => x.Score));
-        a.Practical = Part(1, q => q.Format is "Practical" or "Coding");
+        a.Accuracy = Scoring.Avg(answers.Where(x=>Measurement.Eligible(x.Basis)||x.Basis=="Skipped").Select(x => x.Score));
+        a.Practical=history.FirstOrDefault(x=>x.GoalId==g.Id)?.Practical??0;
         if (xp > 0)
         {
             if (a.Period?.StartsWith('W') == true)
@@ -425,14 +420,16 @@ public class Study(Db db, Mentor ai, Milestones progress)
             await db.Roadmap.Where(x => x.Id == a.ActivityId && x.GoalId == g.Id).ExecuteUpdateAsync(b => b.SetProperty(x => x.Done, a.Submitted));
         await db.SaveChangesAsync();
         var skills = await Skills(g);
-        int[] breakdown = [Part(0, q => Choice(q.Format)), a.Practical, Part(2, q => q.Format is "Problem solving" or "Logical reasoning"), Scoring.Avg(skills.Select(x => x.Score ?? 0)), Part(4, q => q.Format == "Scenario"), Part(5, q => q.Format == "Written")];
-        a.Breakdown = breakdown.Json();
-        a.Readiness = Scoring.Weighted(breakdown, rules.Weights);
-        a.Interview = Scoring.Weighted(breakdown, [15, 10, 20, 5, 20, 30]);
+        var result=Measurement.Summary(skills,await Measurement.Read(db,g),history.Where(x=>x.GoalId==g.Id).Append(a),rules,a.Submitted.Value);
+        a.Result=result.Json();a.Readiness=result.Readiness??0;a.Practical=result.Applied??a.Practical;a.Interview=result.Interview??0;
+        a.Breakdown=new int?[]{result.Knowledge,result.Applied,null,result.Attainment.Percent,null,result.Interview}.Json();
+        foreach(var sk in skills.Where(x=>x.Proof?.Status=="Expert"&&prior.Find(y=>y.Id==x.Id)?.Proof?.Status!="Expert"&&xp>0))
+           Credit("Skill mastery","mastery-"+sk.Id,5);
+        a.Xp=xp;
         a.Consistency = (100d * history.Append(a).Where(x => x.Submitted >= today.AddDays(-6)).Select(x => x.Submitted!.Value.Date).Distinct().Count() / 7).Round();
         int streak = Scoring.Streak(history.Append(a).Select(x => x.Submitted!.Value), zone);
         var count = await db.Answers.CountAsync(x => x.Attempt!.MemberId == id && x.Attempt.Submitted != null);
-        bool[] checks = [true, streak >= 7, a.Accuracy == 100, a.Practical >= 80, streak >= 3, skills.Any(s => s.Score >= 90), history.Count > 0 && history[0].Submitted < today.AddDays(-1), count >= 100, a.Readiness >= 85];
+        bool[] checks = [true, streak >= 7, a.Accuracy == 100&&a.Pending==0, result.Applied >= 80, streak >= 3, skills.Any(s => s.Proof?.Status=="Expert"), history.Count > 0 && history[0].Submitted < today.AddDays(-1), count >= 100, a.Readiness >= 85 && result.Missing.Length==0];
         var badges = await db.Catalog.Where(x => x.Kind == "Badge").OrderBy(x => x.Id).ToListAsync();
         for (int i = 0; i < badges.Count; i++)
         {
@@ -443,7 +440,7 @@ public class Study(Db db, Mentor ai, Milestones progress)
             db.Add(new Notice { MemberId = id, Title = "Badge earned · " + badge.Name, Route = "achievements" });
         }
         var previousResult = history.FirstOrDefault(x => x.GoalId == g.Id);
-        if (previousResult != null && a.Readiness > previousResult.Readiness)
+        if (previousResult?.Algorithm==Measurement.Version && result.Missing.Length==0 && a.Readiness > previousResult.Readiness)
             db.Add(new Notice { MemberId = id, Title = $"Readiness improved by {a.Readiness - previousResult.Readiness} points", Route = "analytics" });
         if (a.Xp > 0 && p.Public)
             db.Add(new Notice { MemberId = id, Title = $"Leaderboard updated · +{a.Xp} XP", Route = "leaderboard" });

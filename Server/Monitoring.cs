@@ -83,7 +83,7 @@ public static class Monitoring
                                  x.Question.Difficulty,
                                  x.Question.Format,
                                  x.Score,
-                                 answered = x.Value != "",
+                                 answered = x.Value != "",evaluated=x.Basis=="Reviewed"||x.Basis=="Isolated tests",
                                  a.MemberId,
                                  a.Submitted
                              }).ToListAsync();
@@ -105,7 +105,7 @@ public static class Monitoring
                 change = Mean(repeated.Select(x => x.Last().Score - x.First().Score))
             };
         }).OrderBy(x => x.average).ToArray();
-        var answered = answers.Where(x => x.answered).ToList();
+        var answered = answers.Where(x => x.answered&&x.evaluated).ToList();
         var retests = answered.GroupBy(x => new { x.MemberId, x.ItemId }).Where(g => g.Count() > 1).Select(g => g.OrderBy(x => x.Submitted).ToArray()).ToArray();
         var retained = retests.Where(a => a[0].Score >= 70).ToArray();
         var analysis = new
@@ -119,9 +119,9 @@ public static class Monitoring
             assessments = rows.Length,
             answered = answers.Count(x => x.answered),
             skipped = answers.Count(x => !x.answered),
-            correct = answers.Count(x => x.Score >= 70),
-            incorrect = answers.Count(x => x.answered && x.Score < 70),
-            accuracy = Mean(answered.Select(x => x.Score >= 70 ? 100 : 0)),
+            evaluated=answered.Count, pending=answers.Count(x=>x.answered&&!x.evaluated),correct = answered.Count(x => x.Score >= 70),
+            incorrect = answered.Count(x => x.Score < 70),
+            version=Measurement.Version,accuracy = new Ratio(answered.Count(x=>x.Score>=70),answered.Count).Percent,
             readiness = Mean(groups.Select(g => g.Last().Readiness)),
             knowledge = Mean(groups.Select(g => g.Last().Breakdown.As<int[]>().FirstOrDefault())),
             practical = Mean(answers.Where(x => x.Format == "Practical" || x.Format == "Coding").Select(x => x.Score)),
@@ -139,7 +139,7 @@ public static class Monitoring
             difficult = answers.Where(x => x.answered && x.Score < 70).GroupBy(x => x.ItemId).OrderByDescending(g => g.Count()).Take(12).Select(g => new { question = g.Key, skill = names[g.First().SkillId], missed = g.Count() }).ToArray(),
             difficulty = answers.GroupBy(x => x.Difficulty).Select(g => new { label = g.Key, score = Mean(g.Select(x => x.Score)), count = g.Count() }).ToArray(),
             distribution = new[] { 0, 20, 40, 60, 80 }.Select(low => new { low, count = groups.Count(g => g.Last().Readiness >= low && g.Last().Readiness < (low == 80 ? 101 : low + 20)) }).ToArray(),
-            trend = rows.GroupBy(x => x.Submitted!.Value.Date).Select(g => new { day = g.Key, count = g.Count(), accuracy = Mean(g.Select(x => x.Accuracy)), score = Mean(g.Select(x => x.Readiness)), practical = Mean(g.Select(x => x.Practical)) }).ToArray()
+            trend = rows.GroupBy(x => x.Submitted!.Value.Date).Select(g => new { day = g.Key, count = g.Count(), accuracy=Measurement.Accuracy(g).Percent, score = Mean(g.Select(x => x.Readiness)), practical = Mean(g.Select(x => x.Practical)) }).ToArray()
         };
         return (groups.Length, analysis);
     }
@@ -269,8 +269,8 @@ public static class Monitoring
         var times = sessions.Where(x => x.Submitted != null).Select(x => x.Submitted!.Value).ToArray();
         var analysis = await Aggregate(db, new(DateTime.UnixEpoch, DateTime.UtcNow, Person: id));
         var points = sessions.Sum(x => x.Xp);
-        var opted = await db.Profiles.AnyAsync(x => x.MemberId == id && x.Public);
-        var rank = opted && times.Length > 0 ? 1 + await db.Profiles.CountAsync(x => x.Public && !x.Member!.Demo && !x.Member.Suspended && db.Sessions.Where(a => a.MemberId == x.MemberId).Sum(a => a.Xp) > points) : (int?)null;
+        var standing=(await Routes.Rankings(db,id,"Global","All time")).Json().As<System.Text.Json.JsonElement>();
+        var rank=standing.TryGetProperty("myRank",out var pos)?(pos.ValueKind==System.Text.Json.JsonValueKind.Number?pos.GetInt32():(int?)null):(int?)null;
         return Results.Ok(new
         {
             m.Id,

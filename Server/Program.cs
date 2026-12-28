@@ -126,6 +126,12 @@ app.UseStaticFiles();
 app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
+app.Use(async(ctx,next)=>{
+ var path=ctx.Request.Path.Value??"";
+ if(ctx.Request.Method!="POST"||!(path.StartsWith("/api/finish/")||path is "/api/profile" or "/api/admin/approval" or "/api/admin/member" or "/api/admin/support" or "/api/account" or "/api/admin/settings")){await next();return;}
+ await next();
+ if(ctx.Response.StatusCode is >=200 and <300)await app.Services.GetRequiredService<IHubContext<BoardHub>>().Clients.All.SendAsync("changed",DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+});
 app.Use((HttpContext c,RequestDelegate next)=>c.RequestServices.GetRequiredService<Milestones>().Run(c,next));
 app.MapGet("/health", () => new { status = "ok", version = "V4.0" });
 app.MapGet("/ready", async (Db db) => await db.Database.CanConnectAsync() && await db.Catalog.AnyAsync() ? Results.Ok(new { status = "ready", database = "connected" }) : Results.StatusCode(503));

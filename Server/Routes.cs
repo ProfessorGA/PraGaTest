@@ -24,19 +24,20 @@ public static class Routes
             var cat = await db.Catalog.AsNoTracking().Where(x => x.Kind != "Settings" && x.Kind != "Policy" && x.Kind != "Release").OrderBy(x => x.Id).ToListAsync();
             var skills = active == null ? [] : await study.Skills(active);
             var plan = active == null ? [] : await study.Plan(active, skills);
-            var sessions = await db.Sessions.AsNoTracking().Where(x => x.MemberId == id).OrderByDescending(x => x.Submitted ?? x.Created).ThenByDescending(x => x.Id).Take(250).ToListAsync();
+            var sessions = await db.Sessions.AsNoTracking().Where(x => x.MemberId == id).OrderByDescending(x => x.Submitted ?? x.Created).ThenByDescending(x => x.Id).ToListAsync();
             var history = sessions.Where(x => x.Submitted != null).ToList();
             var completed = history.Select(x => x.Id).ToArray();
             var rules = await db.Config(active?.RoleId);
             var market = active == null ? null : await db.MarketHistory.Where(x => x.GoalId == active.Id).OrderByDescending(x => x.Id).FirstOrDefaultAsync();
             var scores = await db.Scores.Where(x => completed.Contains(x.AttemptId)).ToListAsync();
-            var stats = await db.Answers.Where(x => completed.Contains(x.AttemptId)).Select(x => new { x.AttemptId, x.ItemId, x.Question.SkillId, x.Score, x.Question.Difficulty, x.Question.Format }).ToListAsync();
+            var stats = await db.Answers.Where(x => completed.Contains(x.AttemptId)).Select(x => new { x.AttemptId, x.ItemId, x.Question.SkillId, x.Score,x.Basis,evaluated=x.Basis=="Reviewed"||x.Basis=="Isolated tests", x.Question.Difficulty, x.Question.Format }).ToListAsync();
             var preferences = await db.Files.AsNoTracking().Where(x => x.MemberId == id && (x.Kind == "Preferences" || x.Kind == "Job") && x.Key == "main").ToListAsync();
             var prefs = (preferences.FirstOrDefault(x => x.Kind == "Preferences")?.Data ?? "{}").As<System.Text.Json.JsonElement>();
             var messages = await db.Notifications.Where(x => x.MemberId == id).OrderByDescending(x => x.Id).Take(60).ToListAsync();
             var board = await Rankings(db, id, "Global", "All time");
             return Results.Ok(new
             {
+                measurement=active==null?null:Measurement.Summary(skills,await Measurement.Read(db,active),history.Where(a=>a.GoalId==active.Id),rules,DateTime.UtcNow),
                 requirements = await db.Requirements.AsNoTracking().Where(x => x.ResearchId == null).ToListAsync(),
                 preferences = preferences.FirstOrDefault(x => x.Kind == "Preferences")?.Data,
                 job = preferences.FirstOrDefault(x => x.Kind == "Job")?.Data,
@@ -86,7 +87,7 @@ public static class Routes
         api.MapPost("/finish/{key:int}", async (int key, ClaimsPrincipal user, Study study, IHubContext<BoardHub> hub) =>
         {
             await study.Finish(user.Uid(), key);
-            await hub.Clients.All.SendAsync("changed");
+            
         }).RequireRateLimiting("generate");
         api.MapPost("/lesson/{key:int}", async (int key, Tutor data, ClaimsPrincipal user, Db db, Mentor ai) =>
         {
@@ -137,67 +138,40 @@ public static class Routes
         });
         api.MapGet("/board", (string scope, string period, Db db, ClaimsPrincipal user, string? industry, string? profession, string? role, string? search, int page = 1) => Rankings(db, user.Uid(), scope, period, industry, profession, role, search, page));
     }
-    record Ranking(string Name, string Profession, string Industry, string Role, int Xp, int Accuracy, int Streak, int Badges, bool Me, int Previous, string Avatar = "");
-    static async Task<object> Rankings(Db db, string id, string scope, string period, string? industry = null, string? profession = null, string? role = null, string? search = null, int page = 1)
-    {
-        if (!(await db.Config()).Rankings)
-            return new
-            {
-                rows = Array.Empty<Ranking>(),
-                disabled = true
-            };
-        var profile = await db.Profiles.AsNoTracking().SingleOrDefaultAsync(x => x.MemberId == id);
-        if (profile == null)
-            return new
-            {
-                rows = Array.Empty<Ranking>()
-            };
-        var demo = await db.Users.AnyAsync(x => x.Id == id && x.Demo);
-        var today = DateTime.UtcNow.Date;
-        var start = period == "Weekly" ? today.AddDays(-(((int)today.DayOfWeek + 6) % 7)) : period == "Monthly" ? today.AddDays(1 - today.Day) : DateTime.UnixEpoch;
-        var names = await db.Catalog.ToDictionaryAsync(x => x.Id, x => x.Name);
-        var members = await (from p in db.Profiles join g in db.Goals on p.MemberId equals g.MemberId where g.Active && ((p.Public && !p.Member!.Demo && !p.Member.Suspended && p.Member.Approval != "Rejected" && !demo) || (demo && p.MemberId == id)) select new { p.MemberId, p.Alias, p.Picture, p.IndustryId, p.ProfessionId, g.RoleId, badges = db.Awards.Count(x => x.MemberId == p.MemberId) }).ToListAsync();
-        var rows = new List<Ranking>();
-        var ids = members.Select(m => m.MemberId).ToArray();
-        var attempts = await db.Sessions.Where(a => ids.Contains(a.MemberId) && a.Submitted >= start).Select(a => new { a.MemberId, a.Submitted, a.Xp, a.Accuracy }).ToListAsync();
-        var byUser = attempts.ToLookup(x => x.MemberId);
-        foreach (var m in members)
-        {
-            var data = byUser[m.MemberId].ToList();
-            if (data.Count == 0)
-                continue;
-            rows.Add(new Ranking(m.Alias, names[m.ProfessionId], names[m.IndustryId], names[m.RoleId], data.Sum(x => x.Xp), Scoring.Avg(data.Select(x => x.Accuracy)), Scoring.Streak(data.Select(x => x.Submitted!.Value)), m.badges, m.MemberId == id, data.Where(x => x.Submitted < today).Sum(x => x.Xp), m.Picture));
-        }
-        if (demo)
-        {
-            string[] aliases = ["Priya S.", "Alex Chen", "Jordan K.", "Sophia R.", "Liam Park", "Nina Patel", "Daniel J.", "Ella Liu", "Sam Rivera", "Ethan T.", "Amir Khan", "Anna B."];
-            for (int i = 0; i < aliases.Length; i++)
-            {
-                var track = Seed.People[i % 5];
-                var xp = (3650 - i * 180) / (period == "Weekly" ? 5 : 1);
-                rows.Add(new Ranking(aliases[i], track.Profession, track.Industry, track.Target, xp, 94 - i * 2, 21 - i, 9 - i / 2, false, xp - i % 3 * 100));
-            }
-        }
-        var me = rows.Find(x => x.Me);
-        int? global = me == null ? null : 1 + rows.Count(x => x.Xp > me.Xp);
-        int? local = me == null ? null : 1 + rows.Count(x => x.Xp > me.Xp && x.Industry == me.Industry);
-        bool Matches(string? selection, string value) => string.IsNullOrWhiteSpace(selection) || value.Equals(selection, StringComparison.OrdinalIgnoreCase);
-        rows = rows.Where(x => Matches(industry, x.Industry) && Matches(profession, x.Profession) && Matches(role, x.Role)).OrderByDescending(x => x.Xp).ThenBy(x => x.Name).ToList();
-        var previous = new Dictionary<Ranking, int>(ReferenceEqualityComparer.Instance);
-        foreach (var r in rows.OrderByDescending(x => x.Previous))
-            previous[r] = previous.Count;
-        var ranked = rows.Select((x, i) => new { x.Name, x.Profession, x.Role, x.Xp, x.Accuracy, x.Streak, x.Badges, x.Me, x.Avatar, rank = i + 1, move = previous[x] - i }).ToList();
-        var filtered = ranked.Where(x => string.IsNullOrWhiteSpace(search) || x.Name.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
-        return new
-        {
-            global,
-            industry = local,
-            total = rows.Count,
-            matches = filtered.Count,
-            myRank = ranked.FirstOrDefault(x => x.Me)?.rank,
-            rows = filtered.Skip((Math.Clamp(page, 1, 100000) - 1) * 20).Take(20)
-        };
+    public static async Task<object> Rankings(Db db,string id,string scope,string period,string? industry=null,string? profession=null,string? role=null,string? search=null,int page=1){
+        if(!(await db.Config()).Rankings)return new{rows=Array.Empty<object>(),disabled=true};
+        var now=DateTime.UtcNow;var today=now.Date;
+        var first=period=="Weekly"?today.AddDays(-(((int)today.DayOfWeek+6)%7)):period=="Monthly"?today.AddDays(1-today.Day):DateTime.UnixEpoch;
+        var next=period=="Weekly"?first.AddDays(7):period=="Monthly"?first.AddMonths(1):(DateTime?)null;
+        var catalog=await db.Catalog.AsNoTracking().Where(x=>x.Kind=="Industry"||x.Kind=="Profession"||x.Kind=="Role").ToListAsync();
+        var names=catalog.ToDictionary(x=>x.Id,x=>x.Name);
+        int? Filter(string kind,string? value)=>string.IsNullOrWhiteSpace(value)?null:catalog.Find(x=>x.Kind==kind&&(x.Name.Equals(value,StringComparison.OrdinalIgnoreCase)||x.Id.ToString()==value))?.Id??-1;
+        var demo=await db.Users.AnyAsync(m=>m.Id==id&&m.Demo);
+        var me=await db.Profiles.AsNoTracking().SingleOrDefaultAsync(m=>m.MemberId==id);
+        var active=await db.Goals.AsNoTracking().SingleOrDefaultAsync(g=>g.Active&&g.MemberId==id);
+        var i=Filter("Industry",industry)??(scope=="Industry"?me?.IndustryId:null);
+        var p=Filter("Profession",profession)??(scope=="Profession"?me?.ProfessionId:null);
+        var r=Filter("Role",role)??(scope=="Target role"?active?.RoleId:null);
+        var data=await (from a in db.Sessions.AsNoTracking() join g in db.Goals on a.GoalId equals g.Id
+          join b in db.Profiles on a.MemberId equals b.MemberId
+          where a.Submitted>=first&&a.Submitted<=now&&b.Public&&!b.Member!.Suspended&&b.Member.Approval!="Rejected"&&!db.UserRoles.Any(x=>x.UserId==b.MemberId)
+          &&(demo?b.Member.Demo&&b.MemberId==id:!b.Member.Demo)
+          select new{a.MemberId,b.Alias,b.Picture,a.IndustryAtStart,a.ProfessionAtStart,g.RoleId,a.Submitted,a.Xp,a.Correct,a.Evaluated}).ToListAsync();
+        var badges=await db.Awards.GroupBy(x=>x.MemberId).Select(g=>new{g.Key,count=g.Count()}).ToDictionaryAsync(x=>x.Key,x=>x.count);
+        int? Personal(IEnumerable<(string key,int xp)> values){var set=values.ToList();return set.Any(x=>x.key==id)?1+set.Count(x=>x.xp>set.First(y=>y.key==id).xp):null;}
+        var global=Personal(data.GroupBy(x=>x.MemberId).Select(g=>(g.Key,g.Sum(x=>x.Xp))));
+        var local=Personal(data.Where(x=>x.IndustryAtStart==me?.IndustryId&&x.IndustryAtStart!=null).GroupBy(x=>x.MemberId).Select(g=>(g.Key,g.Sum(x=>x.Xp))));
+        var cohort=data.Where(x=>(i==null||i==x.IndustryAtStart)&&(p==null||p==x.ProfessionAtStart)&&(r==null||r==x.RoleId)).GroupBy(x=>x.MemberId).Select(g=>{
+            var last=g.MaxBy(x=>x.Submitted)!;
+            return new{key=g.Key,name=last.Alias,avatar=last.Picture,profession=names.GetValueOrDefault(last.ProfessionAtStart??0,"Legacy"),role=names.GetValueOrDefault(last.RoleId,"Archived"),xp=g.Sum(x=>x.Xp),accuracy=new Ratio(g.Sum(x=>x.Correct),g.Sum(x=>x.Evaluated)).Percent,streak=Scoring.Streak(g.Select(x=>x.Submitted!.Value)),badges=badges.GetValueOrDefault(g.Key),prior=g.Where(a=>a.Submitted<today).Sum(a=>(int?)a.Xp),past=g.Any(a=>a.Submitted<today)};
+        }).OrderByDescending(x=>x.xp).ThenBy(x=>x.name,StringComparer.Ordinal).ThenBy(x=>x.key).ToList();
+        var ranks=Competition(cohort.Select(x=>x.xp));
+        var previous=Competition(cohort.Where(x=>x.past).Select(x=>x.prior??0));
+        var ranked=cohort.Select(x=>new{x.name,x.profession,x.role,x.xp,x.accuracy,x.streak,x.badges,me=x.key==id,x.avatar,rank=ranks[x.xp],move=x.past?previous[x.prior??0]-ranks[x.xp]:(int?)null}).ToList();
+        var filtered=ranked.Where(x=>string.IsNullOrWhiteSpace(search)||x.name.Contains(search,StringComparison.OrdinalIgnoreCase)).ToList();
+        return new{global,industry=local,total=ranked.Count,matches=filtered.Count,myRank=ranked.FirstOrDefault(x=>x.me)?.rank,rows=filtered.Skip((Math.Clamp(page,1,100000)-1)*20).Take(20),updated=now,reset=next,first};
     }
+    public static Dictionary<int,int> Competition(IEnumerable<int> xp)=>xp.OrderDescending().Select((v,i)=>(v,i)).GroupBy(x=>x.v).ToDictionary(g=>g.Key,g=>1+g.First().i);
     public static void AdminRoutes(this RouteGroupBuilder api)
     {
         var admin = api.MapGroup("/admin").RequireAuthorization(p => p.RequireRole("Admin"));
@@ -286,6 +260,7 @@ public static class Routes
                     break;
                 case "settings":
                     var rules = raw.As<Rules>();
+                    Check(rules.WindowDays is >=14 and <=730&&rules.RequiredTasks is >=5 and <=30&&rules.ExpertTasks>=rules.RequiredTasks&&rules.ExpertTasks<=60&&rules.RetentionDays>=7&&rules.RetentionDays<rules.WindowDays&&rules.RequiredCoverage is >=50 and <=100,"Check the evidence settings.");
                     Check(rules.Bands is { Length: 4 } && rules.Bands.SequenceEqual(rules.Bands.Distinct().OrderDescending()) && rules.Bands.All(n => n > 0 && n <= 100) && rules.Languages is { Length: > 0 and <= 25 } && rules.Languages.All(x => x.Length is > 0 and < 50), "Choose four descending thresholds and valid languages.");
                     Check(rules.IdleMinutes is >= 1 and <= 60 && rules.TokensPerDay >= 0 && rules.Daily is >= 3 and <= 5 && rules.Knowledge is > 0 and <= 25 && rules.Practical is >= 1 and <= 5 && rules.Scenarios is >= 1 and <= 10 && rules.Weights.Length == 6 && rules.Rubric.Length == 7 && rules.Rubric.All(n => n >= 0) && rules.Rubric.Sum() == 100 && rules.Weights.All(n => n >= 0) && rules.Weights.Sum() == 100 && rules.Tasks is >= 1 and <= 4 && rules.XpCap is >= 0 and <= 2000 && rules.RefreshHours >= 1, "Check ranges and ensure both weight groups total 100.");
                     var role = data.TryGetProperty("role", out var v) && v.GetInt32() > 0 ? v.GetInt32() : (int?)null;

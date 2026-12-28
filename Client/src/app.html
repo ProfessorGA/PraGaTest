@@ -450,8 +450,8 @@
                   </button>
                 </div>
                 <div class="score">
-                  @if (latest) {
-                    {{ stats.score ?? latest.readiness }}
+                  @if (s.measurement?.readiness!=null) {
+                    {{ s.measurement.readiness }}
                     <span>/ 100</span>
                   } @else {
                     <b class="unassessed">Not assessed</b>
@@ -463,7 +463,8 @@
                     </span>
                   }
                 </div>
-                <div class="bar"><i [style.width.%]="latest?.readiness || 0"></i></div>
+                <div class="bar"><i [style.width.%]="s.measurement?.readiness || 0"></i></div>
+                @if(s.measurement?.missing.length){<small>More evidence needed</small>}
                 <button class="herocta" (click)="go(baseline ? 'gaps' : 'initial')">
                   {{ baseline ? 'View skill gaps' : 'Start initial assessment' }}
                   <lucide-icon name="arrow-right" />
@@ -484,7 +485,7 @@
                       <lucide-icon name="clock-3" />
                       {{
                         daily?.submitted
-                          ? daily.accuracy + '% accuracy'
+                          ? daily.accuracy + '% mark'
                           : '~' + Math.ceil(s.dailyCount * 1.5) + ' min'
                       }}
                     </div>
@@ -1213,20 +1214,21 @@
               </div>
               <div class="metrics">
                 <div class="card">
-                  <small>Accuracy</small>
-                  <h2>{{ session.accuracy }}%</h2>
+                  <small>Attempt mark</small><h2>{{session.evaluated+session.skipped||session.algorithm!=='4.0'?session.accuracy+'%':'Pending'}}</h2>
+                  <p>Accuracy · {{session.correct}}/{{session.evaluated}} correct · {{accuracyOf([session])}}%</p>
+                  <small>{{session.pending}} feedback only · {{session.skipped}} skipped</small>
                 </div>
                 <div class="card">
                   <small>Correct / Incorrect / Skipped</small>
-                  <h2>{{ correct }} / {{ answered - correct }} / {{ qs.length - answered }}</h2>
+                  <h2>{{session.correct}} / {{ session.evaluated - session.correct }} / {{session.skipped}}</h2>
                 </div>
                 <div class="card">
                   <small>Career readiness</small>
-                  <h2>{{ session.readiness }} / 100</h2>
+                  <h2>{{ reported.readiness??"—" }} / 100</h2>
                 </div>
                 <div class="card">
                   <small>Practical ability</small>
-                  <h2>{{ session.practical }} / 100</h2>
+                  <h2>{{ reported.applied??"—" }} / 100</h2>
                 </div>
               </div>
               <div class="grid halves">
@@ -1244,7 +1246,7 @@
                   <h3>Next steps</h3>
                   @if (previous) {
                     <p>
-                      Previous accuracy {{ previous.accuracy }}% · change
+                      Previous mark {{ previous.accuracy }}% · change
                       {{ session.accuracy - previous.accuracy }} percentage points
                     </p>
                   }
@@ -1293,7 +1295,7 @@
                   <div class="between">
                     <span class="pill" [class.success]="x.score >= 70">
                       {{ x.score }}% ·
-                      {{ !x.value ? 'Skipped' : x.score >= 70 ? 'Correct' : 'Needs review' }}
+                      {{ !x.value ? 'Skipped' : x.basis==='Practice feedback'?'Practice feedback only':x.score >= 70 ? 'Correct' : 'Needs review' }}
                     </span>
                     <button class="text" (click)="dialog('report', x.itemId)">
                       <lucide-icon name="flag" />
@@ -1693,7 +1695,7 @@
                         ? 'Public rankings'
                         : 'Your position is private'
                   }}
-                  · {{ live ? 'Live updates' : 'Offline' }}
+                  · {{ live ? 'Live updates' : 'Reconnecting · polling' }} · Last updated {{board.updated|date:'mediumTime'}} · UTC periods @if(board.reset){ · Local reset {{board.reset|date:'medium'}}}
                 </p>
               </div>
               <div class="flex">
@@ -1760,7 +1762,7 @@
                     <tr [class.me]="x.me">
                       <td>
                         #{{ x.rank }}
-                        <small>{{ x.move > 0 ? '↑' + x.move : x.move < 0 ? '↓' + -x.move : '–' }}</small>
+                        <small>{{ x.move===null?'New':x.move > 0 ? '↑' + x.move : x.move < 0 ? '↓' + -x.move : '–' }}</small>
                       </td>
                       <td>
                         <div class="flex">
@@ -1778,7 +1780,7 @@
                         {{ x.profession }}
                         <p>{{ x.role }}</p>
                       </td>
-                      <td>{{ x.accuracy }}%</td>
+                      <td>{{ x.accuracy??'—' }}%</td>
                       <td>{{ x.streak }} days</td>
                       <td>{{ x.badges }}</td>
                       <td>
@@ -1821,7 +1823,7 @@
               <h3>Level {{ 1 + Math.floor(s.xp / 500) }} · {{ 500 - (s.xp % 500) }} XP to next level</h3>
               <div class="bar"><i [style.width.%]="(s.xp % 500) / 5"></i></div>
               <p>
-                Personal best · {{ best }}% accuracy · {{ latest?.consistency || 0 }}% weekly consistency
+                Personal best · {{ best }}% mark · {{ latest?.consistency || 0 }}% weekly consistency
               </p>
             </div>
             <div class="grid thirds">
@@ -1838,7 +1840,7 @@
                         : [
                             'Complete a session',
                             'Learn seven days in a row',
-                            'Get 100% accuracy',
+                            'Get 100% on a graded attempt',
                             'Score 80 in practical work',
                             'Practice for three days in a row',
                             'Score 90 in a skill',
@@ -2245,7 +2247,7 @@
       </div>
       <div class="card stack">
         <h3>
-          {{ records.length < 3 ? 'Provisional' : 'Current' }} readiness · {{ latest?.readiness ?? '—' }} /
+          {{ s.measurement?.missing.length ? 'Provisional' : 'Current' }} readiness · {{ s.measurement?.readiness ?? '—' }} /
           100
         </h3>
         <p>Prioritize {{ priority[0]?.name }}. Review {{ priority[1]?.name }} next.</p>
@@ -2413,15 +2415,9 @@
         @case ('score') {
           <h2>Career readiness</h2>
           <p>
-            Readiness combines recent assessments and skill coverage. Untested areas contribute zero. Scores
-            are provisional for the first two sessions.
+            Readiness uses measured dimensions only. Knowledge weight {{s.weights[0]+s.weights[3]}}, applied {{s.weights[1]+s.weights[2]+s.weights[4]}}, interview {{s.weights[5]}}. Missing dimensions stay unassessed. The weights of the others are rescaled.
           </p>
-          @for (w of s.weights; track $index; let i = $index) {
-            <div class="between">
-              <b>{{ weights[i] }}</b>
-              <small>{{ scoreParts[i] ?? '—' }} / 100 · {{ w }}% weight</small>
-            </div>
-          }
+          @for(m of s.measurement?.missing;track m){<p>{{m}}</p>}
           <a href="#/analytics">See analytics</a>
         }
         @case ('report') {

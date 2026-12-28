@@ -28,10 +28,10 @@ public static class Community
                     db.Add(new Credential { Title = title, Learner = p.Name, MemberId = id, Result = result });
             }
             var assessments = await db.Sessions.Where(a => a.MemberId == id && a.Submitted != null).OrderByDescending(a => a.Accuracy).ToListAsync();
-            var completed = assessments.FirstOrDefault(x => x.Accuracy >= 70);
+            var completed = assessments.FirstOrDefault(x => x.Accuracy >= 70&&x.Pending==0&&x.Evaluated>0);
             if (completed != null)
                 Issue("Assessment milestone", "Assessment " + completed.Id + " · " + completed.Accuracy + "% average");
-            var practical = await db.Answers.Where(x => x.Attempt!.MemberId == id && x.Attempt.Submitted != null && x.Question.Format == "Practical" && x.Score >= 70).OrderByDescending(x => x.Score).FirstOrDefaultAsync();
+            var practical = await db.Answers.Where(x => x.Attempt!.MemberId == id && x.Attempt.Submitted != null && x.Question.Format == "Practical" && x.Basis=="Reviewed" && x.Score >= 70).OrderByDescending(x => x.Score).FirstOrDefaultAsync();
             if (practical != null)
                 Issue("Practical assessment", "Practical score " + practical.Score + "%");
             if ((await Platform.Progress(db, await db.Users.SingleAsync(m => m.Id == id))).Streak > 0)
