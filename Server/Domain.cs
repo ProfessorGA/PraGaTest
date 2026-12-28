@@ -164,6 +164,10 @@ public class Research : Record
 }
 public class Item : Record
 {
+    public string Family {get;set;} = "";
+    public string Competency {get;set;} = "Knowledge";
+    public int MinimumLevel {get;set;}
+    public string Rubric {get;set;} = "";
     [MaxLength(450)]
     public string? OwnerId
     {
@@ -186,6 +190,16 @@ public class Item : Record
 }
 public class Attempt : Owned
 {
+    public string Algorithm {get;set;} = "legacy";
+    public int? IndustryAtStart {get;set;}
+    public int? ProfessionAtStart {get;set;}
+    public string Benchmark {get;set;} = "";
+    public string Result {get;set;} = "";
+    public string Runtime {get;set;} = "";
+    public int Correct {get;set;}
+    public int Evaluated {get;set;}
+    public int Skipped {get;set;}
+    public int Pending {get;set;}
     public int GoalId
     {
         get; set;
@@ -245,6 +259,8 @@ public class Attempt : Owned
 }
 public class Response : Record
 {
+    public string Basis {get;set;} = "Legacy";
+    [JsonIgnore] public string Snapshot {get;set;} = "";
     public int AttemptId
     {
         get; set;
@@ -375,6 +391,11 @@ public class Generation : Record
 }
 public class Rules
 {
+    public int WindowDays {get;set;}=90;
+    public int RequiredTasks {get;set;}=5;
+    public int ExpertTasks {get;set;}=10;
+    public int RetentionDays {get;set;}=7;
+    public int RequiredCoverage {get;set;}=80;
     public int[] Bands { get; set; } = [90, 75, 60, 40];
     public string[] Languages { get; set; } = ["English", "Malayalam", "Hindi", "Tamil"];
     public int IdleMinutes { get; set; } = 5;
@@ -403,6 +424,8 @@ public static class Codec
 public class Db(DbContextOptions<Db> options) : IdentityDbContext<Member>(options), IDataProtectionKeyContext
 {
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+    public DbSet<Work> Work => Set<Work>();
+    public DbSet<Publication> Publications => Set<Publication>();
     public DbSet<StudyFile> Files => Set<StudyFile>();
     public DbSet<Credential> Certificates => Set<Credential>();
     public DbSet<MatchRoom> Rooms => Set<MatchRoom>();
@@ -439,6 +462,8 @@ public class Db(DbContextOptions<Db> options) : IdentityDbContext<Member>(option
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
+        b.Entity<Work>().HasIndex(x=>new {x.MemberId,x.Token}).IsUnique();
+        b.Entity<Publication>().HasIndex(x=>x.Key).IsUnique();
         b.Entity<StudyFile>().HasIndex(x => new { x.MemberId, x.Kind, x.Key }).IsUnique();
         b.Entity<Credential>().HasIndex(x => x.Code).IsUnique();
         b.Entity<Credential>().HasIndex(x => new { x.MemberId, x.Title }).IsUnique();
@@ -519,6 +544,24 @@ public class Points : Owned
     }
 }
 
+public class Work : Owned
+{
+ public Guid Token {get;set;}
+ public string Stage {get;set;}="";
+ public int Done {get;set;}
+ public int Total {get;set;}
+ public string Status {get;set;}="Running";
+ public string Scope {get;set;}="";
+ public int? Target {get;set;}
+ public DateTime Updated {get;set;}=DateTime.UtcNow;
+}
+public class Publication : Record
+{
+ public string Key {get;set;}="";
+ public string Status {get;set;}="";
+ public string Data {get;set;}="";
+ public DateTime Updated {get;set;}=DateTime.UtcNow;
+}
 public class StudyFile : Owned
 {
     public string Kind { get; set; } = "";

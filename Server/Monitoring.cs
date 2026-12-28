@@ -160,7 +160,7 @@ public static class Monitoring
                              select new
                              {
                                  m.Id,
-                                 m.Email,
+                                 m.Email,m.UserName,
                                  m.FullName,
                                  m.EmailConfirmed,
                                  m.Approval,
@@ -190,7 +190,7 @@ public static class Monitoring
             return new
             {
                 m.Id,
-                m.Email,
+                m.Email,m.UserName,
                 m.FullName,
                 m.EmailConfirmed,
                 m.Approval,
@@ -275,12 +275,15 @@ public static class Monitoring
         {
             m.Id,
             m.FullName,
-            m.Email,
+            m.Email,m.UserName,
             m.EmailConfirmed,
             m.Approval,
             m.Suspended,
             m.Created,
             rank,
+            locked=m.LockoutEnd>DateTimeOffset.UtcNow,
+            hasRecovery=await db.Files.AnyAsync(x=>x.MemberId==id&&x.Kind=="Recovery"&&x.Key==""),
+            lastLogin=await db.Logins.Where(x=>x.MemberId==id).MaxAsync(x=>(DateTime?)x.Created),
             profile = await db.Profiles.SingleOrDefaultAsync(x => x.MemberId == id),
             skills = await db.Claims.Where(x => x.MemberId == id).ToListAsync(),
             goals = await db.Goals.Where(x => x.MemberId == id).ToListAsync(),

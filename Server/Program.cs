@@ -51,6 +51,7 @@ services.AddHttpClient("external", c => { c.Timeout = TimeSpan.FromSeconds(35); 
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 services.AddScoped<Mentor>();
 services.AddScoped<Study>();
+services.AddScoped<Milestones>();
 services.AddHostedService<Refresh>();
 services.AddRateLimiter(o =>
 {
@@ -125,7 +126,8 @@ app.UseStaticFiles();
 app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
-app.MapGet("/health", () => new { status = "ok", version = "V3.0" });
+app.Use((HttpContext c,RequestDelegate next)=>c.RequestServices.GetRequiredService<Milestones>().Run(c,next));
+app.MapGet("/health", () => new { status = "ok", version = "V4.0" });
 app.MapGet("/ready", async (Db db) => await db.Database.CanConnectAsync() && await db.Catalog.AnyAsync() ? Results.Ok(new { status = "ready", database = "connected" }) : Results.StatusCode(503));
 app.MapGroup("/api/auth").RequireRateLimiting("auth").AuthenticationRoutes();
 var api = app.MapGroup("/api").RequireAuthorization().RequireRateLimiting("api");
@@ -136,6 +138,8 @@ api.SessionRoutes();
 Platform.Routes(app, api);
 Studio.Routes(api);
 Community.Map(app, api);
+Support.Map(api);
+Milestones.Map(api);
 api.MonitorRoutes();
 app.MapHub<BoardHub>("/board", o => { o.LongPolling.PollTimeout = TimeSpan.FromSeconds(12); o.CloseOnAuthenticationExpiration = true; }).RequireAuthorization();
 if (app.Environment.IsDevelopment()) app.MapOpenApi();

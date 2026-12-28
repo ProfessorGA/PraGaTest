@@ -1,3 +1,4 @@
+import { SignInHelp } from './support';
 import { Component, Input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -6,7 +7,7 @@ import { request } from './request';
 @Component({
   selector: 'praga-monitor',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, SignInHelp],
   templateUrl: './monitor.html',
 })
 export class Monitor {
@@ -156,7 +157,7 @@ export class Monitor {
     return (this.data?.users || []).filter(
       (u: any) =>
         (!this.status || u.status === this.status) &&
-        (u.email + ' ' + u.fullName + ' ' + u.id).toLowerCase().includes(this.query.toLowerCase()),
+        (u.email + ' ' + u.userName + ' ' + u.fullName + ' ' + u.id).toLowerCase().includes(this.query.toLowerCase()),
     );
   }
   get a() {

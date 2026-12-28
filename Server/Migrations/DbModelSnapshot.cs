@@ -87,6 +87,14 @@ namespace PraGaTest.Migrations
                     b.Property<int?>("ActivityId")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Algorithm")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Benchmark")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("Breakdown")
                         .IsRequired()
                         .HasColumnType("text");
@@ -94,10 +102,19 @@ namespace PraGaTest.Migrations
                     b.Property<int>("Consistency")
                         .HasColumnType("integer");
 
+                    b.Property<int>("Correct")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("Created")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("Evaluated")
+                        .HasColumnType("integer");
+
                     b.Property<int>("GoalId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("IndustryAtStart")
                         .HasColumnType("integer");
 
                     b.Property<int>("Interview")
@@ -115,6 +132,9 @@ namespace PraGaTest.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
 
+                    b.Property<int>("Pending")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Period")
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
@@ -122,10 +142,24 @@ namespace PraGaTest.Migrations
                     b.Property<int>("Practical")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("ProfessionAtStart")
+                        .HasColumnType("integer");
+
                     b.Property<int>("Readiness")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Result")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Runtime")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<int>("Seconds")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Skipped")
                         .HasColumnType("integer");
 
                     b.Property<DateTime?>("Submitted")
@@ -587,6 +621,10 @@ namespace PraGaTest.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("Competency")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<DateTime>("Created")
                         .HasColumnType("timestamp with time zone");
 
@@ -601,9 +639,16 @@ namespace PraGaTest.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("Family")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("Format")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<int>("MinimumLevel")
+                        .HasColumnType("integer");
 
                     b.Property<string>("Options")
                         .IsRequired()
@@ -614,6 +659,10 @@ namespace PraGaTest.Migrations
                         .HasColumnType("character varying(450)");
 
                     b.Property<string>("Prompt")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Rubric")
                         .IsRequired()
                         .HasColumnType("text");
 
@@ -1001,6 +1050,40 @@ namespace PraGaTest.Migrations
                     b.ToTable("Ledger");
                 });
 
+            modelBuilder.Entity("Forge.Publication", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("Created")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Data")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("Updated")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Key")
+                        .IsUnique();
+
+                    b.ToTable("Publications");
+                });
+
             modelBuilder.Entity("Forge.Requirement", b =>
                 {
                     b.Property<int>("Id")
@@ -1084,6 +1167,10 @@ namespace PraGaTest.Migrations
                     b.Property<int>("AttemptId")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Basis")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<DateTime>("Created")
                         .HasColumnType("timestamp with time zone");
 
@@ -1099,6 +1186,10 @@ namespace PraGaTest.Migrations
 
                     b.Property<int>("Score")
                         .HasColumnType("integer");
+
+                    b.Property<string>("Snapshot")
+                        .IsRequired()
+                        .HasColumnType("text");
 
                     b.Property<string>("Value")
                         .IsRequired()
@@ -1180,6 +1271,56 @@ namespace PraGaTest.Migrations
                     b.HasIndex("MemberId", "Created");
 
                     b.ToTable("Visits");
+                });
+
+            modelBuilder.Entity("Forge.Work", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("Created")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Done")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("MemberId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Stage")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int?>("Target")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("Token")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Total")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("Updated")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MemberId", "Token")
+                        .IsUnique();
+
+                    b.ToTable("Work");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey", b =>
@@ -1670,6 +1811,17 @@ namespace PraGaTest.Migrations
                 });
 
             modelBuilder.Entity("Forge.Visit", b =>
+                {
+                    b.HasOne("Forge.Member", "Member")
+                        .WithMany()
+                        .HasForeignKey("MemberId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Member");
+                });
+
+            modelBuilder.Entity("Forge.Work", b =>
                 {
                     b.HasOne("Forge.Member", "Member")
                         .WithMany()

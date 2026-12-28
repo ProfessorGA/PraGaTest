@@ -11,6 +11,7 @@ import {
   ChangeDetectorRef,
   ViewEncapsulation,
 } from '@angular/core';
+import { OperationStatus,operations } from './progress';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -286,7 +287,7 @@ const blank = () => ({
 @Component({
   selector: 'forge-root',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule, Admin, Capability, Studio],
+  imports: [CommonModule, FormsModule, LucideAngularModule, Admin, Capability, Studio, OperationStatus],
   templateUrl: './app.html',
   encapsulation: ViewEncapsulation.None,
 })
@@ -467,7 +468,7 @@ class App {
         !localStorage.getItem('loggedout')
       )
         await this.loginDemo(0, false);
-      else if (this.auth.signedIn) await this.sync();
+      else if (this.auth.signedIn) {await this.sync();void operations.recover()}
       await this.navigate();
       this.ready = true;
     });
@@ -609,6 +610,7 @@ class App {
         .withUrl('/board', { transport: HttpTransportType.LongPolling })
         .withAutomaticReconnect()
         .build();
+      this.connection.on('progress',operations.update);
       this.connection.on('changed', () => {
         if (this.route === 'leaderboard') this.loadBoard();
       });
@@ -963,6 +965,7 @@ class App {
   get sessionModes() {
     return Array.from(new Set<string>(this.s.sessions.map((x: any) => x.mode)));
   }
+  get baseline(){return this.records.some((x:any)=>x.mode==='Initial assessment')}
   get daily() {
     const completed = this.s.week.days.find((d: any) => d.today)?.attempt;
     return this.s.sessions?.find((x: any) => (completed ? x.id === completed : x.period === this.s.daily));

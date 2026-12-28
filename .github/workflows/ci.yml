@@ -1,7 +1,7 @@
 name: Validate PraGa Test
 on:
   push:
-    branches: [v2, v2-development, v3-development]
+    branches: [v2, v2-development, v3-development, v4-development]
   pull_request:
     branches: [v2]
 permissions:

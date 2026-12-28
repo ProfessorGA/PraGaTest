@@ -20,11 +20,9 @@
     <button aria-label="Dismiss" (click)="alert = ''"><lucide-icon name="x" /></button>
   </div>
 }
-@if (working) {
-  <div class="loading"></div>
-}
+<operation-status />
 @if (!ready) {
-  <div class="splash"></div>
+  <div class="splash" role="status">PraGa Test · Connecting…</div>
 } @else if (certificate) {
   <main class="public">
     <article class="card stack">
@@ -130,10 +128,10 @@
               </label>
             }
             <label>
-              Email address
+              {{route==='login'?'Email address or username':'Email address'}}
               <input
                 name="email"
-                type="email"
+                [type]="route==='login'?'text':'email'"
                 required
                 [readOnly]="!!form.token"
                 autocomplete="email"
@@ -146,9 +144,9 @@
                 <input name="code" [(ngModel)]="form.code" autocomplete="one-time-code" required />
               </label>
             }
-            @if (route === 'forgot' && !auth.mail) {
+            @if (route === 'forgot') {
               <p>
-                Email reset is unavailable.
+                {{auth.mail?'You can also use a private reset code.':'Email reset is unavailable.'}}
                 <a href="#/recover">Use your saved recovery code</a>
                 .
               </p>
@@ -466,8 +464,8 @@
                   }
                 </div>
                 <div class="bar"><i [style.width.%]="latest?.readiness || 0"></i></div>
-                <button class="herocta" (click)="go(latest ? 'gaps' : 'initial')">
-                  {{ latest ? 'View skill gaps' : 'Take initial assessment' }}
+                <button class="herocta" (click)="go(baseline ? 'gaps' : 'initial')">
+                  {{ baseline ? 'View skill gaps' : 'Start initial assessment' }}
                   <lucide-icon name="arrow-right" />
                 </button>
               </section>
@@ -1946,7 +1944,7 @@
           }
           @case ('settings') {
             <div class="card stack">
-              <h3>PraGa Test V3.0 · {{ s.approval }}</h3>
+              <h3>PraGa Test V4.0 · {{ s.approval }}</h3>
               <a href="#/preferences">Language and notification settings</a>
               <p>
                 Email ownership · {{ s.emailConfirmed ? 'Confirmed' : 'Unconfirmed' }}. Approval is separate
@@ -1987,7 +1985,7 @@
             <div class="heading">
               <h1>
                 Settings
-                <span class="pill">PraGa Test V3.0</span>
+                <span class="pill">PraGa Test V4.0</span>
               </h1>
               <p>{{ s.demo ? 'Development demo' : s.email }}</p>
             </div>
@@ -2153,7 +2151,7 @@
       <p>{{ role }} · {{ s.active.location }}</p>
     </div>
     <button class="primary" (click)="go('initial')">
-      {{ latest ? 'Retake assessment' : 'Start initial assessment' }}
+      {{ baseline ? 'Retake assessment' : 'Start initial assessment' }}
       <lucide-icon name="arrow-right" />
     </button>
   </div>

@@ -52,7 +52,7 @@ public static class Platform
             var m = (await users.FindByIdAsync(u.Uid()))!;
             Check(!m.Demo && await users.CheckPasswordAsync(m, data.Password), "Check your password.");
             var code = Guid.NewGuid().ToString("N");
-            var stored = await db.Files.SingleOrDefaultAsync(x => x.MemberId == m.Id && x.Kind == "Recovery");
+            var stored = await db.Files.SingleOrDefaultAsync(x => x.MemberId == m.Id && x.Kind == "Recovery" && x.Key=="");
             if (stored == null)
             {
                 stored = new()
@@ -74,11 +74,15 @@ public static class Platform
             var m = await users.FindByEmailAsync(data.Email.Trim());
             Check(m != null && !m.Suspended && !m.Demo && m.Approval != "Rejected" && data.Password.Length <= 200 && data.Code.Length <= 100, "Invalid recovery details.");
             await using var tx = await db.Database.BeginTransactionAsync();
-            var stored = await db.Files.SingleOrDefaultAsync(x => x.MemberId == m!.Id && x.Kind == "Recovery");
-            Check(stored != null && users.PasswordHasher.VerifyHashedPassword(m!, stored.Data, data.Code) != PasswordVerificationResult.Failed, "Invalid recovery details.");
+            await Support.Lock(db,"support/"+m!.Id);
+            var kind=data.Code.StartsWith("PT-")?"operator":"";
+            var stored = await db.Files.SingleOrDefaultAsync(x => x.MemberId == m!.Id && x.Kind == "Recovery" && x.Key==kind);
+            Check(stored != null && Support.Valid(stored,DateTime.UtcNow) && users.PasswordHasher.VerifyHashedPassword(m!, stored.Data, data.Code) != PasswordVerificationResult.Failed, "Invalid recovery details.");
             Check(await db.Files.Where(x => x.Id == stored!.Id && x.Data == stored.Data).ExecuteDeleteAsync() == 1, "Code already used.");
             var result = await users.ResetPasswordAsync(m!, await users.GeneratePasswordResetTokenAsync(m!), data.Password);
             Check(result.Succeeded, "Check password requirements.");
+            await Support.Clear(db,m!.Id);
+            db.Add(new Notice{MemberId=m.Id,Title="Password reset completed",Route="settings"});
             await Sessions.Close(db, m!.Id, null, presence);
             await tx.CommitAsync();
         }).RequireRateLimiting("auth");

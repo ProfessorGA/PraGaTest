@@ -1,6 +1,7 @@
+import {operations} from './progress';
 export async function request(path: string, data?: any) {
   const form = data instanceof FormData;
-  const response = await fetch('/api/' + path, {
+  const response = await operations.fetch(path, {
     method: data === undefined ? 'GET' : 'POST',
     headers: {
       'X-Forge': '1',

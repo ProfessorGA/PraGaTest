@@ -119,9 +119,9 @@ public static class Accounts
                 return Results.Ok();
             }
             var email = input.Email?.Trim() ?? "";
-            Check(email.Length <= 200 && MailAddress.TryCreate(email, out var address) && address.Address == email, "Enter a valid email address.");
+            Check(email.Length is >0 and <=200 && (action=="login" || MailAddress.TryCreate(email, out var address) && address.Address == email && email.Contains('@')), "Enter a valid email address.");
             Check(input.Password is { Length: <= 200 }, "Password too long.");
-            var m = await users.FindByEmailAsync(email);
+            var m = await users.FindByEmailAsync(email) ?? await users.FindByNameAsync(email);
             if (action == "register")
             {
                 Check(m == null, "That email is registered. Sign in or reset your password.");
@@ -224,8 +224,7 @@ public static class Accounts
             await db.SaveChangesAsync();
             await db.Users.Where(x => x.Id == id).ExecuteUpdateAsync(b => b.SetProperty(x => x.Draft, (string?)null).SetProperty(x => x.FullName, p.Name));
             await tx.CommitAsync();
-            if (change || p.Consent && !await db.MarketHistory.AnyAsync(r => r.GoalId == g.Id))
-                await ai.ResearchGoal(g, p);
+            // Research runs independently after the profile transaction.
             return Results.Ok(new
             {
                 change

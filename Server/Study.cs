@@ -31,7 +31,7 @@ public static class Scoring
         return (100d * words.Count(w => clean.Contains(w, StringComparison.OrdinalIgnoreCase)) / words.Length).Round();
     }
 }
-public class Study(Db db, Mentor ai)
+public class Study(Db db, Mentor ai, Milestones progress)
 {
     public static readonly string[] Formats = ["Single choice", "Multiple select", "True or false", "Written", "Scenario", "Logical reasoning", "Problem solving", "Practical", "Coding"];
     public static bool Choice(string type) => Array.IndexOf(Formats, type) is >= 0 and < 3;
@@ -75,7 +75,7 @@ public class Study(Db db, Mentor ai)
         string[] specials = ["Dependency injection in Angular", "SQL query optimization", "Design a URL shortener", "C# async and await"];
         var old = plan.Count > 0;
         var bio = await db.Profiles.SingleAsync(x => x.MemberId == g.MemberId);
-        var suggestions = !old && bio.Consent && !demo ? await ai.Design(g, bio, ranked) : null;
+        var suggestions = renew && bio.Consent && !demo ? await ai.Design(g, bio, ranked) : null;
         for (int d = 1; d <= 30; d++)
             for (int i = 0; i < rules.Tasks; i++)
             {
@@ -151,6 +151,12 @@ public class Study(Db db, Mentor ai)
         var p = await db.Profiles.SingleAsync(x => x.MemberId == id);
         var rules = await db.Config(g.RoleId);
         Check(input.Count is >= 1 and <= 30 && input.Topic.Length <= 90 && input.Mode.Length is > 0 and < 70 && (input.Format == "Mixed" || Formats.Contains(input.Format)), "Invalid session settings.");
+        await using var opening=await db.Database.BeginTransactionAsync();
+        await Support.Lock(db,"start/"+id);
+        if(input.Mode=="Initial assessment"){
+            var unfinished=await db.Sessions.Where(a=>a.GoalId==g.Id && a.MemberId==id && a.Mode==input.Mode && a.Submitted==null).OrderByDescending(a=>a.Id).FirstOrDefaultAsync();
+            if(unfinished!=null)return unfinished.Id;
+        }
         var period = Period(input.Mode);
         if (input.Mode == "Daily challenge")
         {
@@ -172,6 +178,11 @@ public class Study(Db db, Mentor ai)
         var count = weekly ? rules.Knowledge + rules.Scenarios + rules.Practical : daily ? rules.Daily : initial ? 10 : input.Count;
         var skills = await Skills(g);
         var pool = skills.OrderByDescending(x => x.Priority).Select(x => x.Id).ToList();
+        if(initial||daily||weekly){
+          var reviewed=await db.Questions.Where(x=>x.OwnerId==null&&x.Enabled&&x.Format=="Single choice"&&x.Answer!=""&&x.Explanation!="").Select(x=>x.SkillId).Distinct().ToListAsync();
+          pool=pool.Where(reviewed.Contains).ToList();
+          Check(pool.Count>0,"No reviewed baseline is available for this role. Ask the administrator to review its coverage.");
+        }
         if (input.Mode.StartsWith("Weak"))
             pool = pool.Take(3).ToList();
         if (input.Mode == "Latest trends")
@@ -188,6 +199,7 @@ public class Study(Db db, Mentor ai)
         Check(pool.Count > 0 && catalog.Count == pool.Count, "Select an available skill first.");
         var bank = await db.Questions.Where(x => x.Enabled && pool.Contains(x.SkillId) && (x.OwnerId == null || x.OwnerId == id)).ToListAsync();
         var seen = await db.Answers.Where(a => a.Attempt!.MemberId == id && a.Attempt.Submitted != null).OrderByDescending(x => x.Id).Select(a => new { a.ItemId, a.Score }).Take(150).ToListAsync();
+        await progress.Step("Choosing reviewed questions",1,3);
         var selected = new List<Item>();
         var retry = input.Mode.StartsWith("Previously");
         if (retry)
@@ -213,50 +225,14 @@ public class Study(Db db, Mentor ai)
                 _ => "Intermediate"
             };
         Check(new[] { "Beginner", "Intermediate", "Advanced" }.Contains(difficulty), "Invalid difficulty.");
-        if (ai.Available && p.Consent && !retry && forced != "Coding")
-        {
-            var role = (await db.Catalog.FindAsync(g.RoleId))!.Name;
-            var profession = (await db.Catalog.FindAsync(p.ProfessionId))!.Name;
-            var level = (await db.Catalog.FindAsync(g.LevelId))!.Name;
-            var focus = catalog[pool[0]];
-            var formats = forced == "Mixed" ? Formats[..^1] : new[] { forced };
-            var news = await db.Catalog.Where(e => e.Kind == "News" && e.ParentId == focus.Id).OrderByDescending(x => x.Created).Take(3).Select(x => x.Details).ToListAsync();
-            var generated = await ai.Generate(new
-            {
-                role,
-                profession,
-                level,
-                p.Years,
-                skills,
-                input.Topic,
-                input.Mode,
-                news
-            }, formats, catalog.Values.ToList(), count, difficulty);
-            foreach (var q in generated)
-            {
-                if (bank.Any(x => Similar(x.Prompt, q.Prompt)))
-                    continue;
-                q.OwnerId = id;
-                bank.Add(q);
-                db.Add(q);
-            }
-        }
+        // Provider drafts require editorial review before selection.
         string[] mix = ["Single choice", "Single choice", "True or false", "Multiple select", "Scenario", "Single choice", "Logical reasoning", "Problem solving", "Practical", "Written"];
         for (int i = selected.Count; i < count; i++)
         {
             var key = pool[(i + (daily ? DateTime.UtcNow.DayOfYear % 3 : 0)) % pool.Count];
             var format = weekly ? i < rules.Knowledge ? mix[i % 4] : i < rules.Knowledge + rules.Scenarios ? "Scenario" : "Practical" : daily && i == count - 1 ? "Scenario" : forced == "Mixed" ? mix[i % mix.Length] : forced;
-            var candidates = bank.Where(q => q.Format == format && (q.SkillId == key || format is "Practical" or "Coding") && !selected.Any(x => x.Prompt == q.Prompt)).OrderByDescending(q => input.Topic != "" && q.Source == "Concept · " + input.Topic).ThenBy(q => seen.Any(s => s.ItemId == q.Id)).ThenBy(q => q.Id != 0).ThenBy(q => q.Difficulty != difficulty).ThenBy(_ => Random.Shared.Next());
+            var candidates = bank.Where(q => q.Format == format && q.SkillId == key && !selected.Any(x => x.Prompt == q.Prompt)).OrderByDescending(q => input.Topic != "" && q.Source == "Concept · " + input.Topic).ThenBy(q => seen.Any(s => s.ItemId == q.Id)).ThenBy(q => q.Id != 0).ThenBy(q => q.Difficulty != difficulty).ThenBy(_ => Random.Shared.Next());
             var item = candidates.FirstOrDefault();
-            if (!weekly && format != "Coding")
-            {
-                var generated = bank.FirstOrDefault(q => q.Id == 0 && q.Source.StartsWith("AI draft") && !selected.Contains(q) && (forced == "Mixed" || q.Format == format));
-                if (generated != null)
-                {
-                    item = generated;
-                    format = generated.Format;
-                }
-            }
             if (format == "Coding")
                 Check(item != null, "Choose C# and one coding challenge, or ask an administrator to add more coding tasks.");
             if (item == null || format != "Coding" && format != "Practical" && item.Source != "Concept · " + input.Topic && seen.Take(25).Any(s => s.ItemId == item.Id))
@@ -278,11 +254,14 @@ public class Study(Db db, Mentor ai)
             }
             selected.Add(item!);
         }
-        var attempt = new Attempt { MemberId = id, GoalId = g.Id, Mode = input.Mode, Period = period == "" ? null : period, Limit = input.Timed && !daily ? count * 90 : 0, ActivityId = input.ActivityId };
+        await progress.Step("Saving assessment",2,3);
+        var attempt = new Attempt { Algorithm="4.0",IndustryAtStart=p.IndustryId,ProfessionAtStart=p.ProfessionId,Benchmark=new {rules,g.RoleId,g.LevelId,requirements=skills.Select(x=>new{x.Id,x.Importance,x.Category})}.Json(),MemberId = id, GoalId = g.Id, Mode = input.Mode, Period = period == "" ? null : period, Limit = input.Timed && !daily ? count * 90 : 0, ActivityId = input.ActivityId };
         db.Add(attempt);
         foreach (var question in selected)
-            db.Add(new Response { Attempt = attempt, Question = question });
+            db.Add(new Response { Attempt = attempt, Question = question,Snapshot=question.Json() });
         await db.SaveChangesAsync();
+        await opening.CommitAsync();
+        await progress.Step("Opening questions",2,3, target:attempt.Id);
         return attempt.Id;
     }
     public static bool Similar(string a, string b)
@@ -302,7 +281,7 @@ public class Study(Db db, Mentor ai)
             serverTime = DateTime.UtcNow,
             questions = questions.Select(x =>
             {
-                var q = x.Question;
+                var q = x.Snapshot==""?x.Question:x.Snapshot.As<Item>();
                 return new
                 {
                     x.Id,
@@ -352,7 +331,7 @@ public class Study(Db db, Mentor ai)
         var evaluated = new List<(Response r, int score, string feedback)>();
         foreach (var r in answers)
         {
-            var q = r.Question;
+            var q = r.Snapshot==""?r.Question:r.Snapshot.As<Item>();
             var v = r.Value.Trim();
             int score = 0;
             string feedback = "Skipped";
@@ -378,6 +357,7 @@ public class Study(Db db, Mentor ai)
                 }
             }
             evaluated.Add((r, score, feedback));
+            if(evaluated.Count%5==0||evaluated.Count==answers.Count)await progress.Step("Marking answers · "+evaluated.Count+" of "+answers.Count,evaluated.Count,answers.Count+1,target:key);
         }
         await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var today = DateTime.UtcNow.Date;
