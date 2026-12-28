@@ -123,7 +123,7 @@ public static class Monitoring
             incorrect = answered.Count(x => x.Score < 70),
             version=Measurement.Version,accuracy = new Ratio(answered.Count(x=>x.Score>=70),answered.Count).Percent,
             readiness = Mean(groups.Select(g => g.Last().Readiness)),
-            knowledge = Mean(groups.Select(g => g.Last().Breakdown.As<int[]>().FirstOrDefault())),
+            knowledge = Mean(groups.Select(g => g.Last().Breakdown.As<int?[]>().FirstOrDefault()).OfType<int>()),
             practical = Mean(answers.Where(x => x.Format == "Practical" || x.Format == "Coding").Select(x => x.Score)),
             improvement = Mean(groups.Where(x => x.Count() > 1).Select(x => x.Last().Readiness - x.First().Readiness)),
             consistency = Mean(groups.Select(g => g.Last().Consistency)),

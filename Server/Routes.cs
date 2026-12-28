@@ -12,7 +12,7 @@ public static class Routes
 {
     public static void LearningRoutes(this RouteGroupBuilder api)
     {
-        api.MapGet("/state", async (Db db, ClaimsPrincipal user, Study study, Mentor mentor) =>
+        api.MapGet("/state", async (Db db, ClaimsPrincipal user, Study study, Mentor mentor,Daily dailyRefresh) =>
         {
             var id = user.Uid();
             var member = await db.Users.SingleAsync(x => x.Id == id);
@@ -21,6 +21,8 @@ public static class Routes
             var profile = await db.Profiles.AsNoTracking().SingleOrDefaultAsync(x => x.MemberId == id);
             var goals = await db.Goals.Where(x => x.MemberId == id).OrderByDescending(x => x.Id).ToListAsync();
             var active = goals.Find(x => x.Active);
+            if(active!=null&&!member.Demo)dailyRefresh.Wake(id);
+            var todayKey="daily/"+active?.Id+"/"+Platform.Date(DateTime.UtcNow,member.Zone).ToString("yyyyMMdd");
             var cat = await db.Catalog.AsNoTracking().Where(x => x.Kind != "Settings" && x.Kind != "Policy" && x.Kind != "Release").OrderBy(x => x.Id).ToListAsync();
             var skills = active == null ? [] : await study.Skills(active);
             var plan = active == null ? [] : await study.Plan(active, skills);
@@ -28,7 +30,13 @@ public static class Routes
             var history = sessions.Where(x => x.Submitted != null).ToList();
             var completed = history.Select(x => x.Id).ToArray();
             var rules = await db.Config(active?.RoleId);
-            var market = active == null ? null : await db.MarketHistory.Where(x => x.GoalId == active.Id).OrderByDescending(x => x.Id).FirstOrDefaultAsync();
+            var market = active == null||profile?.Consent!=true ? null : await db.MarketHistory.Where(x => x.GoalId == active.Id && x.Created>DateTime.UtcNow.AddDays(-1)).OrderByDescending(x => x.Id).FirstOrDefaultAsync();
+            var recentSources=active==null||market==null?[]:await db.MarketHistory.Where(x=>x.GoalId==active.Id).OrderByDescending(x=>x.Id).Take(2).ToListAsync();
+            string[] emerging=[];
+            if(recentSources.Count==2){
+              var fresh=recentSources[0].References.As<Reference[]>();var prev=recentSources[1].References.As<Reference[]>();
+              if(fresh.Length>=5&&prev.Length>=5)emerging=cat.Where(x=>x.Kind=="Skill"&&x.Enabled&&fresh.Count(r=>CatalogV4.Mentions(r.Summary,x.Name))>=3&&fresh.Count(r=>CatalogV4.Mentions(r.Summary,x.Name))/(double)fresh.Length>prev.Count(r=>CatalogV4.Mentions(r.Summary,x.Name))/(double)prev.Length+.15).Take(5).Select(x=>x.Name).ToArray();
+            }
             var scores = await db.Scores.Where(x => completed.Contains(x.AttemptId)).ToListAsync();
             var stats = await db.Answers.Where(x => completed.Contains(x.AttemptId)).Select(x => new { x.AttemptId, x.ItemId, x.Question.SkillId, x.Score,x.Basis,evaluated=x.Basis=="Reviewed"||x.Basis=="Isolated tests", x.Question.Difficulty, x.Question.Format }).ToListAsync();
             var preferences = await db.Files.AsNoTracking().Where(x => x.MemberId == id && (x.Kind == "Preferences" || x.Kind == "Job") && x.Key == "main").ToListAsync();
@@ -63,6 +71,8 @@ public static class Routes
                 sessions,
                 scores,
                 stats,
+                emerging,
+                todaySource=active==null?null:await db.Publications.Where(x=>x.Key==todayKey).Select(x=>new{x.Updated,x.Status}).FirstOrDefaultAsync(),
                 market,
                 board,
                 ai = mentor.Available && rules.Ai,
@@ -111,7 +121,7 @@ public static class Routes
         api.MapPost("/refresh", async (Mentor ai, Db db, ClaimsPrincipal user) =>
         {
             var id = user.Uid();
-            await ai.ResearchGoal(await db.Goals.SingleAsync(x => x.MemberId == id && x.Active), await db.Profiles.SingleAsync(x => x.MemberId == id));
+            await Daily.Refresh(db,ai,await db.Goals.SingleAsync(x => x.MemberId == id && x.Active),await db.Profiles.SingleAsync(x=>x.MemberId==id),await db.Users.Where(x=>x.Id==id).Select(x=>x.Zone).SingleAsync(),true);
         }).RequireRateLimiting("generate");
         api.MapPost("/pin/{key:int}", async (int key, Db db, ClaimsPrincipal user) =>
         {

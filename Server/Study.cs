@@ -228,13 +228,14 @@ public class Study(Db db, Mentor ai, Milestones progress)
         string[] mix = ["Single choice", "Single choice", "True or false", "Multiple select", "Scenario", "Single choice", "Logical reasoning", "Problem solving", "Practical", "Written"];
         for (int i = selected.Count; i < count; i++)
         {
-            var key = pool[(i + (daily ? DateTime.UtcNow.DayOfYear % 3 : 0)) % pool.Count];
+            var key = pool[(i + (daily ? Platform.Date(DateTime.UtcNow,await db.Users.Where(m=>m.Id==id).Select(m=>m.Zone).SingleAsync()).DayOfYear % pool.Count : 0)) % pool.Count];
             var format = weekly ? i < rules.Knowledge ? mix[i % 4] : i < rules.Knowledge + rules.Scenarios ? "Scenario" : "Practical" : daily && i == count - 1 ? "Scenario" : forced == "Mixed" ? mix[i % mix.Length] : forced;
-            var candidates = bank.Where(q => q.Format == format && q.SkillId == key && !selected.Any(x => x.Prompt == q.Prompt)).OrderByDescending(q => input.Topic != "" && q.Source == "Concept · " + input.Topic).ThenBy(q => seen.Any(s => s.ItemId == q.Id)).ThenBy(q => q.Id != 0).ThenBy(q => q.Difficulty != difficulty).ThenBy(_ => Random.Shared.Next());
+            if(initial)format=i==8?"Practical":i==9?"Written":i==4?"Scenario":"Single choice";
+            var candidates = bank.Where(q => q.Format == format && q.SkillId == key && !selected.Any(x => x.Prompt == q.Prompt)).OrderByDescending(q => input.Topic != "" && q.Source == "Concept · " + input.Topic).ThenBy(q=>q.OwnerId!=null).ThenBy(q => seen.Any(s => s.ItemId == q.Id)).ThenBy(q=>q.Options=="[]").ThenBy(q => q.Id != 0).ThenBy(q => q.Difficulty != difficulty).ThenBy(_ => Random.Shared.Next());
             var item = candidates.FirstOrDefault();
             if (format == "Coding")
                 Check(item != null, "Choose C# and one coding challenge, or ask an administrator to add more coding tasks.");
-            if (item == null || format != "Coding" && format != "Practical" && item.Source != "Concept · " + input.Topic && seen.Take(25).Any(s => s.ItemId == item.Id))
+            if (item == null)
             {
                 var basis = bank.Where(q => q.SkillId == key && q.Format == "Single choice" && q.OwnerId == null).OrderByDescending(q => q.Source == "Concept · " + input.Topic).ThenBy(_ => Random.Shared.Next()).FirstOrDefault();
                 Check(basis != null || await db.Users.AnyAsync(x => x.Id == id && x.Demo), "No reviewed material for this topic. Enable the AI provider or choose another topic.");
@@ -294,7 +295,7 @@ public class Study(Db db, Mentor ai, Milestones progress)
                     rubric=finished?q.Rubric:null,
                     x.ItemId,
                     options = q.Options.As<string[]>().OrderBy(o => StableOrder(o, x.Id)),
-                    answer = finished ? q.Answer : null,
+                    answer = finished ? (x.Feedback.StartsWith("Reviewed correction")?x.Question.Answer:q.Answer) : null,
                     feedback = finished ? x.Feedback : null,
                     score = finished ? x.Score : (int?)null,
                     explanation = finished ? q.Explanation : null,

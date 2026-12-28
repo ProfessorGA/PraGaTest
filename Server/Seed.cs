@@ -139,7 +139,7 @@ Service Metrics~Which metric tracks how long customers wait for an initial reply
             var j = 0;
             foreach (var r in req)
             {
-                var v = scores[j] - (d - 1);
+                var v = scores[j%scores.Length] - (d - 1);
                 db.Add(new Evidence { AttemptId = s.Id, SkillId = r.SkillId, Score = v, Previous = v - 1, Created = time });
                 if (d == 12 || d == 7 || j < 3)
                 {

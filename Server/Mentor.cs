@@ -93,18 +93,19 @@ public class Mentor(Db db, IHttpClientFactory factory, IConfiguration config, IL
         var years = Regex.Match(text, @"\b(\d{1,2})\+?\s*years?", RegexOptions.IgnoreCase);
         return new
         {
-            data = new Resume("", years.Success ? int.Parse(years.Groups[1].Value) : 0, "", "", "", skills.Where(s => text.Contains(s, StringComparison.OrdinalIgnoreCase)).ToArray()),
+            data = new Resume("", years.Success ? int.Parse(years.Groups[1].Value) : 0, "", "", "", skills.Where(s => CatalogV4.Mentions(text,s)).ToArray()),
             source = "Local keyword scan · no AI result",
-            preview = text[..Math.Min(text.Length, 1200)]
+            preview = text
         };
     }
+    public string? Region(Goal g,Bio p)=>Daily.Region(g.Location,p.Country,config["Jobs:Country"]??(db.Database.IsRelational()?null:"us"));
     public async Task ResearchGoal(Goal g, Bio p)
     {
         if (!Jobs || !p.Consent || !(await db.Config()).Market)
             return;
         var role = (await db.Catalog.FindAsync(g.RoleId))!.Name;
         var level = (await db.Catalog.FindAsync(g.LevelId))!.Name;
-        var country = config["Jobs:Country"] ?? "us";
+        var country = Region(g,p); if(country==null)return;
         var url = "https://api.adzuna.com/v1/api/jobs/" + Uri.EscapeDataString(country) + "/search/1?app_id=" + Uri.EscapeDataString(config["Jobs:Id"]!) + "&app_key=" + Uri.EscapeDataString(config["Jobs:Key"]!) + "&results_per_page=25&what=" + Uri.EscapeDataString(role) + "&where=" + Uri.EscapeDataString(g.Location);
         try
         {
@@ -113,11 +114,12 @@ public class Mentor(Db db, IHttpClientFactory factory, IConfiguration config, IL
             x.TryGetProperty("company", out var co) && co.TryGetProperty("display_name", out var cn) ? cn.GetString() : null,
             x.TryGetProperty("location", out var loc) && loc.TryGetProperty("display_name", out var ln) ? ln.GetString() : null,
             x.TryGetProperty("salary_min", out var lo) && lo.TryGetDecimal(out var min) ? min : null,
-            x.TryGetProperty("salary_max", out var hi) && hi.TryGetDecimal(out var max) ? max : null)).Where(x => x.Url.StartsWith("https://")).ToList();
+            x.TryGetProperty("salary_max", out var hi) && hi.TryGetDecimal(out var max) ? max : null)).Where(x=>Uri.TryCreate(x.Url,UriKind.Absolute,out var u)&&u.Scheme=="https"&&u.UserInfo==""&&DateTime.TryParse(x.Date,out var published)&&(!db.Database.IsRelational()||published.ToUniversalTime()>=DateTime.UtcNow.AddDays(-30)))
+            .DistinctBy(x=>new Uri(x.Url).GetLeftPart(UriPartial.Path)).DistinctBy(x=>(x.Title,x.Location,x.Company)).ToList();
             if (refs.Count == 0)
                 return;
             var skills = await db.Catalog.Where(e => e.Enabled && e.Kind == "Skill").ToListAsync();
-            var counts = skills.ToDictionary(s => s, s => refs.Count(x => x.Summary.Contains(s.Name, StringComparison.OrdinalIgnoreCase)));
+            var counts = skills.ToDictionary(s => s, s => refs.Count(x => CatalogV4.Mentions(x.Summary,s.Name)));
             var matched = counts.Where(x => x.Value > 0).OrderByDescending(x => x.Value).Take(30).ToList();
             if (matched.Count == 0)
                 return;
@@ -131,7 +133,7 @@ public class Mentor(Db db, IHttpClientFactory factory, IConfiguration config, IL
                 skills = matched.Select(x => x.Key.Name)
             }, x => x.Needs.All(y => categories.Contains(y.Category) && y.Importance is >= 1 and <= 100), false);
             var research = new Research { GoalId = g.Id, References = refs.Json(), Source = analysis == null ? "Adzuna · keyword frequency" : "Adzuna · AI classification" };
-            await using var tx = await db.Database.BeginTransactionAsync();
+            await using var tx = db.Database.CurrentTransaction==null?await db.Database.BeginTransactionAsync():null;
             db.Add(research);
             await db.SaveChangesAsync();
             foreach (var (skill, n) in matched)
@@ -140,7 +142,7 @@ public class Mentor(Db db, IHttpClientFactory factory, IConfiguration config, IL
                 db.Add(new Requirement { RoleId = g.RoleId, ResearchId = research.Id, SkillId = skill.Id, Importance = need?.Importance ?? (100d * n / refs.Count).Round(), Category = need?.Category ?? (n * 2 >= refs.Count ? "Mandatory" : "Recommended") });
             }
             await db.SaveChangesAsync();
-            await tx.CommitAsync();
+            if(tx!=null)await tx.CommitAsync();
         }
         catch (Exception ex) { log.LogWarning("Market update unavailable {Type}", ex.GetType().Name); }
     }
@@ -296,17 +298,8 @@ public class Refresh(IServiceScopeFactory scopes, ILogger<Refresh> log, Presence
                 var ai = scope.ServiceProvider.GetRequiredService<Mentor>();
                 var rules = await db.Config();
                 await ai.Feeds();
-                var due = DateTime.UtcNow.AddHours(-rules.RefreshHours);
-                if (ai.Jobs && rules.Market)
-                {
-                    var profiles = await db.Profiles.Where(p => p.Consent).ToListAsync(stop);
-                    foreach (var p in profiles)
-                    {
-                        var goal = await db.Goals.SingleOrDefaultAsync(g => g.MemberId == p.MemberId && g.Active && !db.MarketHistory.Any(r => r.GoalId == g.Id && r.Created > due), stop);
-                        if (goal != null)
-                            await ai.ResearchGoal(goal, p);
-                    }
-                }
+                await db.Work.Where(x=>x.Created<DateTime.UtcNow.AddDays(-1)).ExecuteDeleteAsync(stop);
+                await db.Publications.Where(x=>(x.Key.StartsWith("daily/")||x.Key.StartsWith("market/"))&&x.Created<DateTime.UtcNow.AddDays(-14)).ExecuteDeleteAsync(stop);
                 var today = DateTime.UtcNow.Date;
                 await Reminders.Tick(db, scope.ServiceProvider.GetRequiredService<IConfiguration>(), stop);
                 await db.Rooms.Where(x => x.Created < today.AddDays(-2)).ExecuteDeleteAsync(stop);
