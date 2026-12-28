@@ -7,7 +7,7 @@ import { CommonModule } from '@angular/common';
     <div class="between">
       <h3>What changed today?</h3>
       <span class="pill">{{
-        s.market ? 'Cached listings' : s.todaySource?.status === 'Retry' ? 'Retry scheduled' : 'Editorial'
+        s.market ? (s.todaySource?.status==='Live'?'Live listings':'Cached listings') : s.todaySource?.status === 'Retry' ? 'Retry scheduled' : 'Editorial'
       }}</span>
     </div>
     @if (change) {

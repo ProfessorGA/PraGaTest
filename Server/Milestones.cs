@@ -10,7 +10,7 @@ public class Milestones(IServiceScopeFactory scopes,IHubContext<BoardHub> hub){
     !(path is "/api/start" or "/api/coach" or "/api/compile" or "/api/resume" or "/api/refresh" || path.StartsWith("/api/finish/"))){await next(context);return;}
   current=new Work{MemberId=context.User.Uid(),Token=token,Scope=path.Split('/')[2]};
   await Step("Request received",0,0);
-  try{await next(context);await Step(context.Response.StatusCode<300?"Saved and ready":"Request failed",current.Done,current.Total,context.Response.StatusCode<300?"Ready":"Failed");}
+  try{await next(context);await Step(context.Response.StatusCode<300?"Saved and ready":"Request failed",context.Response.StatusCode<300?current.Total:current.Done,current.Total,context.Response.StatusCode<300?"Ready":"Failed");}
   catch{await Step("Processing stopped",current.Done,current.Total,"Failed");throw;}
  }
  public async Task Step(string stage,int done,int total,string status="Running",int? target=null){

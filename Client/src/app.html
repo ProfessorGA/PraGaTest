@@ -537,7 +537,7 @@
               </section>
               <section class="card">
                 <div class="between">
-                  <h3>Weekly progress</h3>
+                  <h3>Recent attempt marks</h3>
                   <a href="#/analytics">
                     Analytics
                     <lucide-icon name="arrow-right" />
@@ -1177,7 +1177,10 @@
               <div class="metrics">
                 <div class="card">
                   <small>Attempt mark</small><h2>{{session.evaluated+session.skipped||session.algorithm!=='4.0'?session.accuracy+'%':'Pending'}}</h2>
-                  <p>Accuracy · {{session.correct}}/{{session.evaluated}} correct · {{accuracyOf([session])}}%</p>
+                  @if(session.algorithm==='4.0'){
+                    <p>Accuracy · {{session.evaluated?session.correct+'/'+session.evaluated+' correct · '+accuracyOf([session])+'%':'No evaluated answers'}}</p>
+                    <details><summary>Why this score?</summary><p>Each evaluated answer is worth up to 100 points. Skips count as zero for the mark. Accuracy counts only evaluated answers with at least 70 points as correct. Feedback-only answers do not affect either score.</p></details>
+                  }@else{<p>Legacy mark · detailed evidence unavailable</p>}
                   <small>{{session.pending}} feedback only · {{session.skipped}} skipped</small>
                 </div>
                 <div class="card">
@@ -1582,11 +1585,11 @@
                     @for (x of analysis.sessions.slice(-14); track x.id) {
                       <button
                         (click)="go('session/' + x.id)"
-                        [title]="x.mode + ' · ' + x.readiness + '/100 · ' + x.accuracy + '% accuracy'"
+                        [title]="x.mode + ' · ' + x.readiness + '/100 · ' + accuracyOf([x]) + '% accuracy'"
                       >
                         <span class="bars">
                           <i [style.height.%]="x.readiness"></i>
-                          <i [style.height.%]="x.accuracy"></i>
+                          <i [style.height.%]="x.evaluated?accuracyOf([x]):0"></i>
                         </span>
                         <small>{{ x.submitted | date: 'd' }}</small>
                       </button>

@@ -29,6 +29,6 @@ export function device() {
     orientation: screen.orientation?.type || 'Unknown',
     touch: navigator.maxTouchPoints ? 'Yes' : 'No',
     connection: nav.connection?.effectiveType || 'Unknown',
-    version: 'V3.0',
+    version: 'V4.0',
   };
 }

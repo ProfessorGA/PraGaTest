@@ -224,6 +224,9 @@ public static class Routes
                     Check(e.Name.Trim().Length is >= 1 and <= 110 && new[] { "Industry", "Profession", "Role", "Level", "Skill", "Badge", "Article", "Concept", "Reward" }.Contains(e.Kind), "Invalid catalog entry.");
                     if (e.Id != 0)
                         Check(await db.Catalog.AnyAsync(x => x.Id == e.Id && x.Kind == e.Kind), "Entry type cannot change.");
+                    if(e.Kind=="Role"&&e.Enabled){
+                        Check(e.Id!=0&&(await CatalogV4.Report(db,e.Id)).Any(c=>c.Id==e.Id&&c.Ready),"Save this role as disabled until the material passes coverage checks.");
+                    }
                     if (e.Kind == "Reward")
                         Check(int.TryParse(e.Details, out int price) && price is > 0 and <= 100000, "Enter the XP price as details.");
                     if (e.Id == 0)

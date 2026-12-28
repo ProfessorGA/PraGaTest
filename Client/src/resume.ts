@@ -165,7 +165,7 @@ export class ResumeDraft {
     this.queue = this.queue
       .then(async () => {
         await request('file', { kind: 'Resume', key, data });
-        this.remember(key, data);
+        if(key.startsWith('version-')||!this.saved.find(x=>x.key===key)) this.remember(key, data);
         this.status = 'Saved privately · ' + key;
       })
       .catch((e) => {

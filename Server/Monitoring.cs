@@ -116,7 +116,7 @@ public static class Monitoring
             version=Measurement.Version,accuracy = new Ratio(answered.Count(x=>x.Score>=70),answered.Count).Percent,
             readiness = Mean(groups.Select(g => g.Last().Readiness)),
             knowledge = Mean(groups.Select(g => g.Last().Breakdown.As<int?[]>().FirstOrDefault()).OfType<int>()),
-            practical = Mean(answers.Where(x => x.Format == "Practical" || x.Format == "Coding").Select(x => x.Score)),
+            practical = Mean(answered.Where(x => x.Format == "Practical" || x.Format == "Coding").Select(x => x.Score)),
             improvement = Mean(groups.Where(x => x.Count() > 1).Select(x => x.Last().Readiness - x.First().Readiness)),
             consistency = Mean(groups.Select(g => g.Last().Consistency)),
             xp = rows.Sum(x => x.Xp),
@@ -128,8 +128,8 @@ public static class Monitoring
             practicalTasks = answers.Count(x => x.answered && (x.Format == "Practical" || x.Format == "Coding")),
             confidence = groups.Length < 5 || rows.Length < 10 ? "Limited evidence" : groups.Length < 25 ? "Developing" : "Broader sample",
             skillData,
-            difficult = answers.Where(x => x.answered && x.Score < 70).GroupBy(x => x.ItemId).OrderByDescending(g => g.Count()).Take(12).Select(g => new { question = g.Key, skill = names[g.First().SkillId], missed = g.Count() }).ToArray(),
-            difficulty = answers.GroupBy(x => x.Difficulty).Select(g => new { label = g.Key, score = Mean(g.Select(x => x.Score)), count = g.Count() }).ToArray(),
+            difficult = answered.Where(x => x.answered && x.Score < 70).GroupBy(x => x.ItemId).OrderByDescending(g => g.Count()).Take(12).Select(g => new { question = g.Key, skill = names[g.First().SkillId], missed = g.Count() }).ToArray(),
+            difficulty = answered.GroupBy(x => x.Difficulty).Select(g => new { label = g.Key, score = Mean(g.Select(x => x.Score)), count = g.Count() }).ToArray(),
             distribution = new[] { 0, 20, 40, 60, 80 }.Select(low => new { low, count = groups.Count(g => g.Last().Readiness >= low && g.Last().Readiness < (low == 80 ? 101 : low + 20)) }).ToArray(),
             trend = rows.GroupBy(x => x.Submitted!.Value.Date).Select(g => new { day = g.Key, count = g.Count(), accuracy=Measurement.Accuracy(g).Percent, score = Mean(g.Select(x => x.Readiness)), practical = Mean(g.Select(x => x.Practical)) }).ToArray()
         };

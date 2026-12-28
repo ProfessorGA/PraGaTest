@@ -1,4 +1,4 @@
-# PraGa Test V3.0 administrator guide
+# PraGa Test V4.0 administrator guide
 
 Open [Administration](https://praga-test.vercel.app/admin) and sign in with your private operator account. No public default password exists. Use **System → Change administrator password** to replace the bootstrap password. Store the replacement in a password manager and securely remove the one-time local copy after verifying access. Changing the password revokes other sessions.
 
@@ -38,3 +38,10 @@ Maintain industries, professions, roles, mappings, skills, concepts, levels, art
 AI and sources controls model selection, daily token budget, market research and refresh settings. Usage shows recorded attempts and the estimated blended token cost. A zero cost without a configured rate is not evidence of free usage. Check the provider invoice. Job and AI access also depend on learner consent. Never paste access tokens into catalog or prompt fields. Use [Render environment settings](DEPLOYMENT.md) for keys.
 
 For stale metrics, verify [readiness](https://praga-test-api.onrender.com/ready), the last worker run, the UTC range and the selected cohort. A free host may take time to wake. Use [the recovery runbook](DEPLOYMENT.md) before making any database changes.
+
+## V4 operating notes
+
+- In Users, open Sign-in help after independent identity verification. Confirm the reason and reauthenticate. Alias changes leave login unchanged. Usernames are unique case-insensitive alternatives to email. Corrected email addresses must be verified separately. Privileged changes revoke sessions. Hand a reset code to the verified learner privately. The operator code expires after 15 minutes and is shown once. Never copy it into audit notes.
+- Approval and email verification are separate. Rejecting or suspending stops access. Approval retains learning history. Unlocking credentials does not restore approval.
+- Under V4 management, check source freshness and coverage before opening a new role. Save new roles disabled, map skills, provide reviewed material, then enable. Use the impact preview before confirming any correction. Record the revision number for reversal.
+- Use the scoring specification for interpretation. Insufficient data does not establish weakness. The administrator reconciliation endpoint reports aggregate before and current values and never awards XP.

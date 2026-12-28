@@ -1,17 +1,19 @@
-# PraGa Test V3.0
+# PraGa Test V4.0
 
 PraGa Test helps learners select a target role, assess their current skills and practice against an adaptive study plan. This repository contains the Angular 21 client, ASP.NET Core 10 API, EF Core PostgreSQL migrations, background worker and automated tests.
 
 [Live app](https://praga-test.vercel.app) · [Administrator](https://praga-test.vercel.app/admin) · [API health](https://praga-test-api.onrender.com/health) · [Database readiness](https://praga-test-api.onrender.com/ready) · [CI](https://github.com/ProfessorGA/PraGaTest/actions)
 
-**Release status** — Hosted pilot. Sign up and study immediately. Manual approval is separate from email ownership. Generate a one-time recovery code under Settings and store it privately. Email recovery needs a sender. AI generation, live job research and isolated code evaluation require provider credentials. See [deployment](DEPLOYMENT.md) and [the audit](V3_CHANGELOG.md) before inviting learners.
+**Release status** — Hosted pilot. Sign up and study immediately. Manual approval is separate from email ownership. Generate a one-time recovery code under Settings and store it privately. Email recovery needs a sender. AI generation, live job research and isolated code evaluation require provider credentials. See [deployment](DEPLOYMENT.md) and [the release checks](docs/V4-Verification.md) before inviting learners.
 
 ## Start learning
+
+New to work? Use zero experience and Entry level. Try a sample from the dashboard and use course projects in interviews. No CV is required.
 
 Select an industry and role, then take a baseline. Complete all daily questions on five distinct days in your time zone. The comprehensive weekly exam is separate. Explore skills on the dashboard, compare future roles in Career Intelligence, paste a job description or prepare for a text interview. Notes, flashcards, private matches, rewards and learning certificates are available after onboarding.
 
 - [Install on desktop or mobile](docs/INSTALL.md) and [native wrapper](Mobile/)
-- [Changes and limitations](V3_CHANGELOG.md) and [prior release](V2_CHANGELOG.md)
+- [Changes and limitations](V4_CHANGELOG.md) and [prior release](V3_CHANGELOG.md)
 - Source lives on v3-development. The existing production integrations follow v2.
 
 Healthcare activities are educational simulations. Never enter patient information. Certificates confer no professional qualification. There is no payment collection.

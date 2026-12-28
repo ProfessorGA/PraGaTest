@@ -238,10 +238,10 @@ Go|Check returned errors before using the result
   await db.SaveChangesAsync();
  }
  public record Coverage(int Id,string Role,int Skills,int Families,int Applied,int Interviews,bool Ready);
- public static async Task<Coverage[]> Report(Db db){
-   var roles=await db.Catalog.Where(x=>x.Kind=="Role"&&x.Enabled).ToListAsync();
+ public static async Task<Coverage[]> Report(Db db,int includeRole=0){
+   var roles=await db.Catalog.Where(x=>x.Kind=="Role"&&(x.Enabled||x.Id==includeRole)).ToListAsync();
    var maps=(await db.Requirements.Where(x=>x.ResearchId==null&&db.Catalog.Any(c=>c.Id==x.SkillId&&c.Enabled)).ToListAsync()).ToLookup(x=>x.RoleId);
-   var bank=(await db.Questions.Where(q=>q.Enabled&&q.OwnerId==null&&q.Answer!=""&&q.Explanation!="").ToListAsync()).ToLookup(q=>q.SkillId);
+   var bank=(await db.Questions.Where(q=>q.Enabled&&q.OwnerId==null&&!q.Source.StartsWith("AI draft")&&q.Answer!=""&&q.Explanation!="").ToListAsync()).ToLookup(q=>q.SkillId);
    return roles.Select(r=>{
      var ids=maps[r.Id].Select(x=>x.SkillId).ToArray();
      var items=ids.SelectMany(i=>bank[i]).ToList();

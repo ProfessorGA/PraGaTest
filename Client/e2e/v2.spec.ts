@@ -181,9 +181,9 @@ test('administrator reports download as readable workbooks, CSV and PDF', async 
     await page.locator('praga-monitor').getByRole('button', { name, exact: true }).click();
     const bytes = await readFile(await (await dl).path());
     if (name === 'Excel')
-      expect(strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml'])).toContain('PraGa Test V3.0');
+      expect(strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml'])).toContain('PraGa Test V4.0');
     if (name === 'PDF') expect((await PDFDocument.load(bytes)).getPageCount()).toBeGreaterThan(0);
-    if (name === 'CSV') expect(bytes.toString()).toContain('PraGa Test V3.0');
+    if (name === 'CSV') expect(bytes.toString()).toContain('PraGa Test V4.0');
   }
   await page.locator('.admin nav').getByText('AI analytics', { exact: true }).click();
   await expect(page.locator('praga-monitor button').first()).toBeEnabled();
