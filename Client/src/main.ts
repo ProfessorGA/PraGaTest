@@ -11,6 +11,9 @@ import {
   ChangeDetectorRef,
   ViewEncapsulation,
 } from '@angular/core';
+import { CvReview } from './cv';
+import { Today } from './today';
+import { suggestions } from './career';
 import { OperationStatus,operations } from './progress';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { CommonModule } from '@angular/common';
@@ -287,7 +290,7 @@ const blank = () => ({
 @Component({
   selector: 'forge-root',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule, Admin, Capability, Studio, OperationStatus],
+  imports: [CommonModule, FormsModule, LucideAngularModule, Admin, Capability, Studio, Today, CvReview, OperationStatus],
   templateUrl: './app.html',
   encapsulation: ViewEncapsulation.None,
 })
@@ -772,6 +775,7 @@ class App {
     if (this.route === 'onboarding' && this.extra && this.entries[this.extra]?.kind === 'Role')
       this.goal.roleId = this.extra;
     this.claims = structuredClone(this.s.claims);
+    this.targetProfession=0;
     this.targetIndustry = this.entries[this.entries[this.goal.roleId]?.parentId]?.parentId || 0;
     if (!this.s.profile && this.s.draft) {
       const draft = JSON.parse(this.s.draft);
@@ -794,16 +798,11 @@ class App {
   get role() {
     return this.name(this.s.active?.roleId);
   }
-  get availableSkills() {
-    return this.cat('Skill').filter(
-      (e: any) =>
-        !this.claims.some((x) => x.skillId === e.id) &&
-        e.name.toLowerCase().includes(this.search.toLowerCase()),
-    );
-  }
+  focusArea='';targetProfession=0;
+  get availableSkills(){return suggestions(this.s,this.claims,this.profile.currentRoleId,this.goal.roleId,this.search,this.focusArea).map((x:any)=>this.s.emerging?.includes(x.name)?{...x,why:"Growing demand · "+x.why}:x)}
   get targets() {
     return this.cat('Role').filter(
-      (e: any) => !this.targetIndustry || this.entries[e.parentId]?.parentId === this.targetIndustry,
+      (e: any) => (!this.targetProfession||e.parentId===this.targetProfession)&&(!this.targetIndustry || this.entries[e.parentId]?.parentId === this.targetIndustry),
     );
   }
   get completeness() {
@@ -835,28 +834,6 @@ class App {
     const reader = new FileReader();
     reader.onload = () => (this.profile.picture = reader.result);
     reader.readAsDataURL(file);
-  }
-  upload(event: any) {
-    const file = event.target.files[0];
-    if (!file) return;
-    this.run(async () => {
-      const data = new FormData();
-      data.append('file', file);
-      data.append('consent', String(this.resumeConsent));
-      this.resume = await request('resume', data);
-    });
-  }
-  applyResume() {
-    const d = this.resume.data;
-    for (const k of ['name', 'years', 'education', 'responsibilities', 'projects'])
-      if (d[k]) this.profile[k] = d[k];
-    for (const skill of d.skills) {
-      const e = this.cat('Skill').find((x: any) => x.name.toLowerCase() === skill.toLowerCase());
-      if (e) this.addSkill(e.id);
-    }
-    this.resume = null;
-    this.step = 1;
-    this.toast('Draft applied. Review before saving.');
   }
   saveProfile(settings = false) {
     if (!settings && this.step < 5) {

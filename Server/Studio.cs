@@ -60,7 +60,7 @@ public static class Studio
         api.MapPost("/file", async (DocumentEdit d, Db db, ClaimsPrincipal user) =>
         {
             var id = user.Uid();
-            Check(Kinds.Contains(d.Kind) && d.Key.Length is > 0 and <= 80 && d.Data.ValueKind == JsonValueKind.Object && d.Data.GetRawText().Length <= 65000, "Review the content and size.");
+            Check(Kinds.Contains(d.Kind) && d.Key.Length is > 0 and <= 80 && d.Data.ValueKind == JsonValueKind.Object && d.Data.GetRawText().Length <= (d.Kind=="Resume"?330000:65000), "Review the content and size.");
             if (!d.Delete)
             {
                 await Allow(db, id, d.Kind);

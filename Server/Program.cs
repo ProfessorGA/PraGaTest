@@ -52,6 +52,7 @@ services.AddHttpClient("external", c => { c.Timeout = TimeSpan.FromSeconds(35); 
 services.AddScoped<Mentor>();
 services.AddScoped<Study>();
 services.AddScoped<Milestones>();
+services.AddSingleton<Daily>();services.AddHostedService(sp=>sp.GetRequiredService<Daily>());
 services.AddHostedService<Refresh>();
 services.AddRateLimiter(o =>
 {
@@ -83,7 +84,7 @@ app.Use(async (ctx, next) =>
     var h = ctx.Response.Headers;
     h["X-Content-Type-Options"] = "nosniff";
     h["Referrer-Policy"] = "no-referrer";
-    h["Content-Security-Policy"] = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'";
+    h["Content-Security-Policy"] = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'";
     if (ctx.Request.Headers.Origin.Count > 0 && !app.Environment.IsDevelopment() && ctx.Request.Headers.Origin != config["PublicUrl"] && ctx.Request.Method != "GET")
     {
         ctx.Response.StatusCode = 403;
@@ -104,6 +105,7 @@ app.Use(async (ctx, next) =>
     }
     catch (Exception ex) when (!ctx.Response.HasStarted)
     {
+        if(app.Environment.IsDevelopment()) app.Logger.LogDebug("Failure {Type} {Stack}",ex.GetType().Name,ex.StackTrace);
         var code = ex switch
         {
             InvalidInput or BadHttpRequestException => 400,
@@ -146,6 +148,8 @@ Studio.Routes(api);
 Community.Map(app, api);
 Support.Map(api);
 Milestones.Map(api);
+Daily.Map(api);Editorial.Map(api);
+api.MapGet("/admin/coverage",(Db db)=>CatalogV4.Report(db)).RequireAuthorization(p=>p.RequireRole("Admin"));
 api.MonitorRoutes();
 app.MapHub<BoardHub>("/board", o => { o.LongPolling.PollTimeout = TimeSpan.FromSeconds(12); o.CloseOnAuthenticationExpiration = true; }).RequireAuthorization();
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
@@ -166,6 +170,7 @@ using (var scope = app.Services.CreateScope())
             await Seed.Init(scope.ServiceProvider, db, config);
             await Curriculum.Install(db);
             await Tracks.Install(db);
+            await CatalogV4.Install(db);
             await init.CommitAsync();
             break;
         }

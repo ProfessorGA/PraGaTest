@@ -45,29 +45,13 @@ export const communication = [
     'The team agreed to test the new process. The operations lead will review the results next week.',
   ],
 ];
-export function compose(r: any) {
-  return Object.entries(r)
-    .filter(([k, v]) => k !== 'key' && v)
-    .map(([k, v]) => (k === 'name' ? String(v) : k.toUpperCase() + '\n' + v))
-    .join('\n\n');
+export function sections(r:any):string[]{
+ const all=['name','contact','location','links','summary','experience','internships','projects','education','skills','certifications','achievements','awards','languages','publications','other'];
+ return [...new Set(['name',...(Array.isArray(r.order)?r.order.filter((k:string)=>all.includes(k)):[]),...all])] as string[];
 }
-export function scoreReply(text: string, topic: string) {
-  const evidence = [
-    [/\b(i|we|my|our)\b/i, 'Identify your own role.'],
-    [/\b(because|since|therefore|so|reason|to avoid)\b/i, 'Explain your reasoning.'],
-    [/\d|\b(result|outcome|impact|improved|measured|confirmed)\b/i, 'Include a concrete outcome.'],
-    [
-      /\b(test|check|example|verified|review|compared|evaluated)\w*/i,
-      'Give an example or a way to check it.',
-    ],
-  ] as const;
-  const gaps = evidence.filter(([re]) => !re.test(text)).map((x) => x[1]);
-  return {
-    score: (4 - gaps.length) * 25,
-    why:
-      (gaps.join(' ') || 'Your example includes ownership, reasoning, evidence and a result.') +
-      (topic ? ' Connect it to ' + topic + '.' : ''),
-  };
+export function compose(r:any){return sections(r).filter(k=>r[k]).map(k=>(k==='name'?'':k.toUpperCase()+'\n')+r[k]).join('\n\n')}
+export function scoreReply(text:string,topic:string){
+ return {score:null,why:'Practice checklist · What was the situation? Describe your action, explain why and verify the outcome. '+(topic?'Connect it to '+topic+'.':'')};
 }
 function words(t: string) {
   return t

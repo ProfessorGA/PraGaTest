@@ -2377,3 +2377,5 @@ account-approvals {
 }
 
 .evidence-table{width:100%;min-width:0;table-layout:fixed}.evidence-table :is(th,td,button){white-space:normal;overflow-wrap:anywhere;padding:7px 2px}.hero small{display:block;margin-bottom:8px;color:inherit}summary{cursor:pointer;font-weight:650}
+
+.skillchoices{max-height:50vh;overflow:auto;align-items:stretch}.skillchoices button{max-width:100%;white-space:normal;flex-wrap:wrap}.skillchoices small{display:block;max-width:100%;font-weight:400}

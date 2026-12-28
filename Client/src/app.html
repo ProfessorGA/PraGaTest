@@ -415,6 +415,7 @@
         }
         @switch (route) {
           @case ('dashboard') {
+<a class="callout" href="#/interviews">Interview Communication Challenge · Optional practice →</a>
             @if (upcoming.date && countdown >= 0) {
               <a href="#/interviews" class="callout">
                 {{ upcoming.company || upcoming.role }} ·
@@ -610,6 +611,7 @@
                 <small>{{ articles[0]?.kind === 'News' ? 'Source feed' : 'Editorial reading list' }}</small>
               </section>
             </div>
+            <daily-brief [s]="s" />
             <ng-container *ngTemplateOutlet="weekPanel" />
             <skill-capability [s]="s" />
           }
@@ -757,11 +759,12 @@
                     placeholder="Search skills, tools or certifications"
                     [(ngModel)]="search"
                   />
-                  <div class="chips">
-                    @for (x of availableSkills.slice(0, 14); track x.id) {
-                      <button type="button" class="soft sm" (click)="addSkill(x.id)">
+                  <label>Focus areas<input name="focusArea" placeholder="SQL, Power BI" [(ngModel)]="focusArea"></label>
+                  <div class="chips skillchoices">
+                    @for (x of availableSkills; track x.id) {
+                      <button type="button" [attr.aria-label]="x.name" class="soft sm" (click)="addSkill(x.id)">
                         <lucide-icon name="plus" />
-                        {{ x.name }}
+                        {{ x.name }} <small>{{x.why}}</small>
                       </button>
                     } @empty {
                       <small>No more matching catalog entries.</small>
@@ -769,7 +772,7 @@
                   </div>
                   @for (x of claims; track x.skillId; let i = $index) {
                     <div class="between">
-                      <b>{{ name(x.skillId) }}</b>
+                      <b>{{ name(x.skillId) }} · Selected</b>
                       <div class="flex">
                         <select [name]="'skill' + i" [(ngModel)]="x.level">
                           @for (l of levels; track l; let j = $index) {
@@ -795,7 +798,7 @@
                         name="targetIndustry"
                         required
                         [(ngModel)]="targetIndustry"
-                        (change)="goal.roleId = null"
+                        (change)="goal.roleId = null;targetProfession=0"
                       >
                         <option [ngValue]="0">All industries</option>
                         @for (x of cat('Industry'); track x.id) {
@@ -803,6 +806,8 @@
                         }
                       </select>
                     </label>
+                    <label>
+                      Target profession<select name="targetProfession" [(ngModel)]="targetProfession" (change)="goal.roleId=null"><option [ngValue]="0">All professions</option>@for(t of cat('Profession',targetIndustry);track t.id){<option [ngValue]="t.id">{{t.name}}</option>}</select></label>
                     <label>
                       Target job role
                       <select name="targetRole" required [(ngModel)]="goal.roleId">
@@ -848,6 +853,7 @@
                       />
                     </label>
                   </div>
+                  @if(goal.roleId){<p>Recommended skills · select only those you want to record</p><div class="chips">@for(t of availableSkills.slice(0,8);track t.id){<button type="button" class="soft sm" (click)="addSkill(t.id)">+ {{t.name}} · {{t.why}}</button>}</div>}
                   <label class="inline">
                     <input name="allow" type="checkbox" [(ngModel)]="profile.consent" />
                     Allow external providers to process career goals, skills, experience, answers and
@@ -855,38 +861,7 @@
                   </label>
                 }
                 @case (5) {
-                  <p>
-                    Optional · Upload a text PDF or DOCX up to 5 MB. The document is processed in memory.
-                    Review the draft before applying it.
-                  </p>
-                  <label class="inline">
-                    <input name="resumeConsent" type="checkbox" [(ngModel)]="resumeConsent" />
-                    Allow the external AI provider to process this résumé
-                  </label>
-                  <input type="file" accept=".pdf,.docx" (change)="upload($event)" />
-                  @if (resume) {
-                    <div class="callout stack">
-                      <b>{{ resume.source }}</b>
-                      <p>{{ resume.preview }}</p>
-                      @for (
-                        key of ['name', 'years', 'education', 'responsibilities', 'projects'];
-                        track key
-                      ) {
-                        <label>
-                          {{ key | titlecase }}
-                          <input
-                            [name]="key"
-                            [type]="key === 'years' ? 'number' : 'text'"
-                            [(ngModel)]="resume.data[key]"
-                          />
-                        </label>
-                      }
-                      <p>{{ resume.data.skills.join(', ') }}</p>
-                      <button type="button" class="soft" (click)="applyResume()">
-                        Apply to draft and review
-                      </button>
-                    </div>
-                  }
+                  <cv-review [profile]="true" [existing]="profile" [skills]="cat('Skill')" (commit)="profile=$event" />
                 }
               }
               <div class="between">
@@ -1236,7 +1211,7 @@
                   <h3>Skill performance</h3>
                   @for (x of stats.changes; track x.id) {
                     <div class="between">
-                      <b>{{ name(x.skillId) }}</b>
+                      <b>{{ name(x.skillId) }} · Selected</b>
                       <small>{{ x.previous }} → {{ x.score }}%</small>
                     </div>
                     <div class="bar"><i [style.width.%]="x.score"></i></div>

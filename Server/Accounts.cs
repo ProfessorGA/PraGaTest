@@ -4,6 +4,7 @@ using System.Security.Claims;
 using System.Net.Mail;
 using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.IO.Compression;
 using System.Xml;
 using System.Xml.Linq;
@@ -261,40 +262,43 @@ public static class Accounts
             var file = form.Files.FirstOrDefault();
             var document = form["document"] == "true";
             Check(file is { Length: > 0 and <= 5000000 }, "Select a PDF or DOCX up to 5 MB.");
-            string content;
-            try
-            {
-                using var stream = file!.OpenReadStream();
-                if (document && file.FileName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
-                {
-                    using var reader = new StreamReader(stream);
-                    content = await reader.ReadToEndAsync();
-                }
-                else if (Path.GetExtension(file.FileName).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
-                {
-                    using var pdf = PdfDocument.Open(stream);
-                    content = string.Join("\n", pdf.GetPages().Take(15).Select(p => p.Text));
-                }
-                else
-                {
-                    if (!file.FileName.EndsWith(".docx", StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidDataException();
-                    using var zip = new ZipArchive(stream);
-                    var part = zip.GetEntry("word/document.xml")!;
-                    if (part.Length > 4_000_000)
-                        throw new InvalidDataException();
-                    using var xml = XmlReader.Create(part.Open(), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, MaxCharactersInDocument = 4_000_000 });
-                    content = string.Join(" ", XDocument.Load(xml).Descendants().Where(x => x.Name.LocalName == "t").Select(x => x.Value));
-                }
+            var sections=new List<object>();var text=new StringBuilder();var began=System.Diagnostics.Stopwatch.StartNew();
+            void Add(string source,string body,string? review=null){
+                Check(began.Elapsed.TotalSeconds<20,"Document processing timed out. Split your document.");
+                Check(body.Length+text.Length<=50000,"Over 50,000 characters. Split the document. No fields were applied.");
+                text.AppendLine(body);sections.Add(new{source,text=body,review});
             }
-            catch { throw new InvalidInput("Could not read this document. Use an unencrypted text PDF or DOCX."); }
-            Check(content.Trim().Length >= 10, "No readable text. Try a text-based document.");
-            if (document)
-                return Results.Ok(new
-                {
-                    text = content[..Math.Min(content.Length, 16000)]
-                });
-            return Results.Ok(await mentor.ParseResume(content[..Math.Min(content.Length, 14000)], form["consent"] == "true"));
+            try{
+                using var stream=file!.OpenReadStream();byte[] magic=new byte[5];stream.ReadExactly(magic);stream.Position=0;
+                var signature=Encoding.ASCII.GetString(magic);
+                if(document&&file.FileName.EndsWith(".txt",StringComparison.OrdinalIgnoreCase)){
+                   using var reader=new StreamReader(stream);Add("Text file",await reader.ReadToEndAsync(request.HttpContext.RequestAborted));
+                }else if(file.FileName.EndsWith(".pdf",StringComparison.OrdinalIgnoreCase)&&signature=="%PDF-"){
+                  using var pdf=PdfDocument.Open(stream);
+                  Check(pdf.NumberOfPages<=60,"Maximum 60 PDF pages.");
+                  foreach(var page in pdf.GetPages()){
+                   var value=page.Text;Add("Page "+page.Number,value,value.Trim().Length<18?"Partial · use local OCR in Import CV.":null);
+                  }
+                }else{
+                  Check(file.FileName.EndsWith(".docx",StringComparison.OrdinalIgnoreCase)&&signature.StartsWith("PK\u0003\u0004"),"Check file type and contents.");
+                  using var zip=new ZipArchive(stream);
+                  Check(zip.Entries.Count<=500&&zip.Entries.Sum(x=>x.Length)<=16000000&&zip.GetEntry("word/document.xml")!=null&&!zip.Entries.Any(x=>x.FullName.EndsWith(".bin")),"Unsupported or oversized DOCX archive.");
+                  foreach(var part in zip.Entries.Where(x=>Regex.IsMatch(x.FullName,@"^word/(document|header\d*|footer\d*|endnotes|footnotes)\.xml$|^word/_rels/.*\.rels$")).OrderBy(x=>x.Name.StartsWith("header")?0:x.Name=="document.xml"?1:2)){
+                    using var xml=XmlReader.Create(part.Open(),new XmlReaderSettings{DtdProcessing=DtdProcessing.Prohibit,XmlResolver=null,MaxCharactersInDocument=8000000});
+                    var dom=XDocument.Load(xml);
+                    if(part.Name.EndsWith(".rels")){
+                      foreach(var link in dom.Descendants().Select(x=>x.Attribute("Target")?.Value).Where(x=>x!=null&&x.StartsWith("https://")).Distinct())Add("Link",link!);
+                      continue;
+                    }
+                    var lines=dom.Descendants().Where(x=>x.Name.LocalName=="p").Select(p=>string.Concat(p.Descendants().Where(x=>x.Name.LocalName=="t"&&x.Ancestors().FirstOrDefault(a=>a.Name.LocalName=="p")==p).Select(x=>x.Value)));
+                    string body=string.Join("\n",lines);
+                    Add(part.Name,body,dom.Descendants().Any(x=>x.Name.LocalName=="drawing")?"Review embedded images separately.":null);
+                  }
+                }
+            }catch(InvalidInput){throw;}catch{throw new InvalidInput("Unreadable or encrypted file. Check the format, remove password protection from an authorized copy, then retry.");}
+            var content=text.ToString();Check(content.Trim().Length>=1||sections.Count>0,"No readable sections.");
+            if(document)return Results.Ok(new{text=content,sections});
+            return Results.Ok(await mentor.ParseResume(content,form["consent"]=="true"));
         }).RequireRateLimiting("generate");
     }
 }
